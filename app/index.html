@@ -16,11 +16,12 @@
   - Manrope 600, 700 and 800, latin, inlined below as WOFF2 (SIL Open
     Font License 1.1, from the @fontsource/manrope package), so no font
     is fetched from the web
-  The behaviour follows docs/screens.md v0.81 and docs/data-model.md
-  v0.35, and much of it is the code of the working prototype v19.7; the
+  The behaviour follows docs/screens.md v0.83 and docs/data-model.md
+  v0.38, and much of it is the code of the working prototype v19.7; the
   compass is the code of prototype v19.8 plus the agreement rule of
   v0.25, the focus rules of v0.32 and the confirmed GPS of v0.34. The
-  look follows v0.81 through main-screen v0.55. Still to come: sending.
+  look follows v0.83 through main-screen v0.55. Sending exists since
+  v0.41 and loading from the sheet since v0.42.
 
   v0.1 2026-10-19 — chapter 6 step 2, a build that sends nothing: the
           working screen, the store on the tablet (one key written in one
@@ -786,6 +787,107 @@
           where four numbers wrapped under the word. The store's layout
           gains the city field keptFree; the queue, the compass and the
           sending do not change. The APP ONLY piece stays.
+  v0.41 2026-11-10 — sending (screens.md v0.82 items 47, 72 and 77,
+          data-model.md v0.37 "Event", "Tablet storage" and "Sync";
+          mailbox v1.5): the app delivers its passes to the city's
+          mailbox. Per city with a link and a password, not a sample
+          city and not keyRejected, its waiting events go in seq order
+          as one push, {token, action: 'push', events}, each event with
+          the fields of data-model.md "Event" only (wire); a city with
+          no connection keeps queuing; at most one push in flight per
+          city, and only the tab that holds the Web Lock sends. A push
+          goes SEND_DELAY (3 s) after a new event, the timer restarted
+          by the next, so several quick passes go in one push; at once
+          when the app starts, comes back to the screen with focus or
+          the network returns, on "Send now" and when a save or a test
+          that connects clears keyRejected; never on a timer with
+          nothing waiting. The events of a push carry posted; an
+          unanswered push goes again first, whole, with the same ids,
+          before anything newer. The answer: applied and duplicate make
+          the event delivered and fold its delta into the baseline in
+          the same change(), so the numbers on screen do not move, the
+          route becomes checked, a delivered type change leaves the
+          tablet and sentAt takes the time; rejected sets the reason;
+          an event the answer does not name stays waiting and goes
+          again. 'busy' tries again after a random 5 to 30 s and shows
+          nothing; 'auth' sets keyRejected and stops the city until the
+          Connection page's save or a good test; 'offline' and
+          'no-answer' keep everything waiting and try again after 10 s,
+          30 s, 60 s, then every 2 minutes, and at once when the network
+          returns. A push waits REPLY_WAIT plus 2 s per event, at most 5
+          minutes, since the mailbox writes each event in turn. Delete,
+          Undo last and the type change dialog's switch give a pass
+          inside an unanswered push a removal, held back until the pass
+          is answered: delivered, the removal goes out; refused, both
+          leave the tablet (the note in removePass replaced). "Undo
+          delete" waits while its removal is posted, the button dimmed.
+          A type change on a POI whose target event is posted keeps that
+          event and queues the new one after it; the one the sheet
+          answers leaves when a newer one is queued. The code of a route
+          not checked yet is held while any of its events is posted. The
+          Sync panel's "Send now" works, dimmed with "Nothing to send",
+          "No internet", "Not connected" or "Wrong password", "Sending…"
+          while the push is in flight, and names what waits when it can
+          act; "Load from sheet" keeps "Comes in a later version" until
+          loading is built. reasonLine gains 'no-uturn'. The canon does
+          not change: main-screen.html v0.55, history.html v0.41,
+          settings.html v0.41 and _tokens.css v0.29 stay.
+  v0.42 2026-11-11 — loading from the sheet, and several cars on one
+          route (screens.md v0.83 items 30, 46, 72 and 77, data-model.md
+          v0.38 "Sync" and "Targets per POI"; decided 2026-11-11: several
+          cars drive the same route and share one tracker per city, so
+          each tablet must see what the others recorded). A load is
+          {token, action: 'pull', route} to the city's mailbox; its
+          answer replaces the route's baseline, the counts per POI
+          (seven read as U = 0, eight as given) and the targets, with
+          the types by the rules of "Targets per POI" (a stored type is
+          kept while a target event of the POI waits or was rejected or
+          while its target equals the sheet's, else it leaves and the
+          POI reads as the sheet's target does), in one change();
+          waiting and rejected events are kept, so the numbers on screen
+          are the new baseline plus what waits; loadedAt takes the time
+          and the first load sets checked (loadInto). When: "Load from
+          sheet" in the Sync panel for the route in use (loadNow); a new
+          route right after "Add route", where the button reads
+          "Checking…" while the sheet answers, 'no-route' keeps the route
+          from being saved with the field reading "Route <code> is not in
+          <city>’s sheet. Check how you wrote it." (item 22), and any
+          other answer saves it "Not checked with the sheet yet"; a route
+          never loaded when it is first opened (openLoads: at start, on a
+          route or city change, after a route is added or saved, when the
+          network returns and when the password is cleared); after every
+          push that delivered something, the routes it touched
+          (answered); and every LOAD_EVERY, 2 minutes, for the route in
+          use while the app is on screen, online, connected and holding
+          the Web Lock (watchLoads). A sample city and a city with no
+          connection never load. One request at a time per city: a load
+          never starts while a push of that city is in flight or
+          unanswered and waits for its answer (kickLoads); a load's
+          answer is applied only when no event of its route was delivered
+          after the load left and none is posted, unanswered, when the
+          answer arrives, else it is dropped and the route loads again,
+          at once or as soon as the push is answered (deliveredAt and
+          postedOf, the race guard), so a pass is never lost from the
+          screen or counted twice. "Add route" checks the code again
+          when the sheet's answer comes, so two taps with one code while
+          the first check waits save one route. The answers: 'no-route'
+          and 'no-poi' are shown under "Load from sheet" with a line that
+          says what to fix in the sheet (loadFailLine), the row staying
+          live; 'auth' sets keyRejected as a push does; 'busy' tries
+          again after a random 5 to 30 s and shows nothing; 'offline' and
+          'no-answer' keep the old baseline and try again after the
+          push's pauses, and at once when the network returns. A pull
+          waits PULL_WAIT, 45 s, since the mailbox waits up to 30 s for
+          the script lock while another tablet's push holds it. The Sync
+          panel's "Load from sheet" works: its line names the route in
+          use and the time of its last load ("SAMPLE-001 · last loaded
+          07:41", "… · not loaded yet" before the first), dimmed with
+          "Not connected", "Wrong password", "No internet" or "No routes
+          yet" and "Loading…" while the load runs or waits for a push's
+          answer, live again during a pause after a failed try, when a
+          tap tries at once. The canon does not change: main-screen.html v0.55,
+          history.html v0.41, settings.html v0.41 and _tokens.css v0.29
+          stay.
 -->
 <html lang="en">
 <head>
@@ -2572,7 +2674,7 @@
   'use strict';
 
   // ================= constants (screens.md items 39, 46, 60; data-model.md) =================
-  var APP_VERSION = 'v0.40';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
+  var APP_VERSION = 'v0.42';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
   var KEY = 'poi-app:store';         // the whole store, one key, one setItem per change
   var HEADING_KEY = 'poi-app:heading';   // the compass's last course, { deg, at }, written every 2 s (data-model.md "Tablet storage")
   var DRIFT_KEY = 'poi-app:drift';       // the gyroscope's last good drift, { b: [x, y, z], at }, written when a drift is measured
@@ -2774,7 +2876,7 @@
     fn();
     enforceLimit();
     IX = null;
-    if (persist()) return true;
+    if (persist()) { sendSoon(); return true; }   // v0.41: a new event goes out a few seconds later (sendSoon arms nothing when nothing new waits)
     S = JSON.parse(lastJson);
     setView(view);
     IX = null;
@@ -3721,13 +3823,15 @@
       fieldHtml('count', 'Number of POIs', 'f-count', p.form.count, { err: p.touched.count ? v.errs.count : null, numeric: true }) + '</div>' +
       '<p class="shint">Write the route exactly as in ' + esc(c.name) + '’s sheet.</p>';
   }
-  // "Add route" (item 22, frame F without its error line): the error of
-  // that frame, a route that is not in the city’s sheet, comes with
-  // loading from the sheet, in a later step
+  // "Add route" (item 22, frame F): with a sheet that can answer, the
+  // route loads before it is saved (addRoute, v0.42): the button reads
+  // "Checking…", dimmed, while the sheet answers, as "Test connection"
+  // reads "Testing…" (item 25), and a route the sheet does not have gets
+  // the error line of frame F under its field (checkRoute)
   function addRouteHtml(p, c) {
     var v = checkRoute(p);
     return '<button class="back" type="button" data-act="sback">' + CHEV_LEFT + esc(c.name) + '</button><div class="dh"><h3>New route · ' + esc(c.name) + '</h3></div>' +
-      routeFormHtml(p, c, v) + saveBtn(v.ok, 'Add route');
+      routeFormHtml(p, c, v) + saveBtn(v.ok && !p.checking, p.checking ? 'Checking…' : 'Add route');
   }
   // a route's page (item 22, frame E): "Not checked with the sheet yet"
   // under the title until its first load or delivered change, never on
@@ -3784,7 +3888,7 @@
     g.scrollTop = Math.max(0, Math.floor(t / rh) * rh);
   }
 
-  // ---- the Sync panel (items 34, 72, 77). Sending comes in a later build ----
+  // ---- the Sync panel (items 29, 30, 34, 72). "Send now" sends (v0.41) and "Load from sheet" loads (v0.42) ----
   function syncHtml() {
     var c = city(), s = syncState(), q = s.q;
     var title = s.text, line;
@@ -3797,13 +3901,28 @@
         '<span class="ol"><b>' + label + '</b><small>' + esc(small) + '</small></span>' + (go ? icon('i-chev-right', 'go') : '') + '</button>';
     }
     var refusedRow = q.refused ? row('showhist', 'Show in History', 'See what the sheet refused and fix it', false, true) : '';
-    var why = 'Comes in a later version';   // the reason of every sending control in this build (item 77)
+    // item 72: "Send now" stays in place, dimmed with its reason, when it
+    // cannot act, "Sending…" while the city's push is in flight (as "Test
+    // connection" reads "Testing…", item 25), and names what waits when
+    // it can. "Load from sheet" (items 30, 72, v0.42) is dimmed the same
+    // way, "Loading…" while the route's load runs or waits for a push's
+    // answer (not while a pause after a failed try runs: the row is live
+    // and a tap tries again at once), and names the route in use with the
+    // time of its last load, or what to fix in the sheet when its last
+    // load was refused (loadFailLine), the row live so a tap tries again
+    var r = route(), L = c ? loadOf(c.id) : null;
+    var sendWhy = s.noConn ? 'Not connected' : c.keyRejected ? 'Wrong password' : navigator.onLine === false ? 'No internet'
+      : !q.waiting ? 'Nothing to send' : sendOf(c.id).busy ? 'Sending…' : null;
+    var loadWhy = s.noConn ? 'Not connected' : c.keyRejected ? 'Wrong password' : navigator.onLine === false ? 'No internet'
+      : !r ? 'No routes yet' : L.busy === r.id || (L.queue.indexOf(r.id) >= 0 && !L.timer) ? 'Loading…' : null;
+    var loadLine = loadWhy ? loadWhy : loadFail[r.id] ? loadFailLine(r, c, loadFail[r.id])
+      : r.code + ' · ' + (r.loadedAt ? 'last loaded ' + stamp(r.loadedAt) : 'not loaded yet');
     return '<div class="pop syncpop" role="dialog" aria-label="Sync">' +
       '<div class="pt">SYNC' + (c ? ' · ' + esc(c.name.toUpperCase()) : '') + '</div>' +
       '<div class="sstat' + (s.cls ? ' ' + s.cls : '') + '"><span class="dot"></span><span class="ol"><b>' + esc(title) + '</b><small>' + esc(line) + '</small></span></div>' +
       refusedRow + '<div class="sdiv"></div>' +
-      row('sendnow', 'Send now', why, true, false) +
-      row('loadsheet', 'Load from sheet', why, true, false) +
+      row('sendnow', 'Send now', sendWhy || waitingWords(q.adds, q.rems, q.types), !!sendWhy, false) +
+      row('loadsheet', 'Load from sheet', loadLine, !!loadWhy, false) +
       '<div class="sdiv"></div>' +
       // item 72: opens the Connection page of the city in use (v0.31); with
       // no city, or the sample city, which can never get a sheet, it stays
@@ -3955,6 +4074,8 @@
       case 'no-poi': return 'Route ' + e.route + ' in the sheet has no POI ' + e.poi + '. Add POI ' + e.poi + ' in the sheet, then tap Send again, or ' + undoWords + '.';
       case 'below-zero': return 'POI ' + e.poi + ' already shows 0 in the sheet, so this pass can’t be deleted there.';
       case 'already-removed': return 'This pass is already gone from the sheet.';
+      // a U-turn sent to a route sheet without a U-turn column (mailbox v1.5, v0.41)
+      case 'no-uturn': return 'Route ' + e.route + ' in the sheet has no U-turn column. Delete this pass, or add the column in the sheet, then tap Send again.';
       // could not read (bad-request, bad-target), could not write and any other code
       default: return kind === 'pass' ? 'The sheet couldn’t save this pass. Tap Send again, or delete it.'
         : kind === 'removal' ? 'The sheet couldn’t delete this pass. Tap Send again, or tap Undo delete.'
@@ -4002,9 +4123,14 @@
       var rm = I.rem[e.id];
       // items 12, 13: a pass whose removal waits carries "Undo delete"
       // under its row (history.html frame C)
+      // v0.41: a pass inside an unanswered push, waiting itself, keeps
+      // its waiting words under the strike; "Undo delete" is dimmed while
+      // the removal is inside an unanswered push, since the removal may
+      // have reached the sheet (data-model.md "Event", cancelEvent)
       if (rm && rm.state === 'waiting') {
-        return '<div class="hr del"><div class="hl1"><div class="htx">' + num + tm + pmv + '<span class="hst wait"><span class="dot"></span>Still in the sheet</span></div></div>' +
-          '<div class="hacts"><button class="btn" type="button" data-cancel="' + rm.id + '">Undo delete</button></div></div>';
+        var held = !!rm.posted;
+        return '<div class="hr del"><div class="hl1"><div class="htx">' + num + tm + pmv + (e.state === 'waiting' ? wait : '<span class="hst wait"><span class="dot"></span>Still in the sheet</span>') + '</div></div>' +
+          '<div class="hacts"><button class="btn' + (held ? ' off' : '') + '" type="button" data-cancel="' + rm.id + '"' + (held ? ' aria-disabled="true"' : '') + '>Undo delete</button></div></div>';
       }
       if (rm && rm.state === 'rejected') {
         return '<div class="hr rej del"><div class="hl1"><div class="htx">' + num + tm + pmv + no + '</div></div>' +
@@ -4183,15 +4309,16 @@
   }
   // The switch of the type change dialog (item 63): this tablet's passes
   // deleted exactly as Delete in History does, each read again now: a
-  // waiting pass is dropped, a sent one gets a removal, a pass gone or
-  // with a removal already is left alone. Runs inside change().
+  // waiting pass is dropped, a sent one gets a removal, and so does one
+  // inside an unanswered push (v0.41, removePass), a pass gone or with a
+  // removal already is left alone. Runs inside change().
   function deletePasses(ids) {
     IX = null;
     var I = ix();
     ids.forEach(function (id) {
       var e = I.byId[id];
       if (!e || e.kind !== 'pass' || e.delta < 0 || I.rem[id]) return;
-      if (e.state === 'delivered') S.events.push(removalOf(e));
+      if (e.state === 'delivered' || e.posted) S.events.push(removalOf(e));
       else if (e.state === 'waiting') S.events = S.events.filter(function (x) { return x.id !== id; });
     });
   }
@@ -4209,14 +4336,17 @@
     render();
   }
   // A waiting or refused pass never reached the sheet and is dropped. A
-  // delivered one gets a removal. The state is read again here, since a
-  // waiting pass may have reached the sheet while the dialog was open.
-  // (Sending comes later: a pass inside an unanswered push will wait for
-  // its answer first, data-model.md "Event".)
+  // delivered one gets a removal, and so does a pass inside an unanswered
+  // push (posted, v0.41): it may have reached the sheet, so its removal
+  // waits for the push's answer (batchOf holds it back) and then goes out
+  // if the pass was delivered, or leaves with the pass if the sheet
+  // refused it (answered; data-model.md "Event"). The state is read again
+  // here, since a waiting pass may have reached the sheet while the
+  // dialog was open.
   function removePass(id) {
     var I = ix(), e = I.byId[id];
     if (!e || e.kind !== 'pass' || e.delta < 0 || I.rem[id]) return;
-    var queued = e.state === 'delivered';
+    var queued = e.state === 'delivered' || !!e.posted;
     var ok = change(function () {
       if (queued) S.events.push(removalOf(e));
       else S.events = S.events.filter(function (x) { return x.id !== id; });
@@ -4301,11 +4431,16 @@
   // dimmed with its reason (lock), and only the count is checked.
   function checkRoute(p) {
     var c = cityById(p.cityId), r = p.routeId ? routeById(p.routeId) : null;
-    var lock = r && r.checked ? routeHold(r.id) : null;
+    // v0.41: a route not checked yet is held too while an event of it is
+    // inside an unanswered push, whose ids must stay (data-model.md "Event")
+    var lock = r && (r.checked || S.events.some(function (e) { return e.routeId === r.id && e.posted; })) ? routeHold(r.id) : null;
     var code = lock ? r.code : p.form.code.trim(), ce = null, ne = null;
     if (!lock) {
       if (!code) ce = 'Write the route first.';
       else c.routes.forEach(function (q) { if (!ce && q !== r && q.code.toLowerCase() === code.toLowerCase()) ce = c.name + ' already has route ' + q.code + '.'; });
+      // v0.42 (item 22): the sheet's own answer to "Add route", a route it
+      // does not have, stands under the field until the text changes
+      if (!ce && p.sheetErr && p.sheetErr.code === code) ce = p.sheetErr.text;
     }
     var t = p.form.count.trim(), n = /^\d+$/.test(t) ? +t : 0;
     if (n < 1 || n > 999) ne = 'Write a number from 1 to 999.';
@@ -4339,9 +4474,9 @@
   // their plurals, the refused ones first, then waiting passes, then type
   // changes; null when nothing holds it. A waiting event inside an
   // unanswered push stays waiting on the tablet, so it counts here too
-  // (data-model.md "Event"). Until sending exists a waiting removal counts
-  // among the passes and a refused type change among the refused passes:
-  // the user has approved no words of their own for them (item 22).
+  // (data-model.md "Event"). A waiting removal counts among the passes
+  // and a refused type change among the refused passes: the user has
+  // approved no words of their own for them (item 22).
   function routeHold(rid) {
     var rej = 0, pass = 0, type = 0;
     S.events.forEach(function (e) {
@@ -4374,9 +4509,9 @@
       if (msg && !el) { el = document.createElement('span'); el.className = 'ferr'; f.appendChild(el); }
       if (msg) el.textContent = msg; else if (el) el.remove();
     });
-    // "Save", "Add route" and "Test connection", which stays dimmed while a test runs
+    // "Save", "Add route" and "Test connection", which stays dimmed while a test runs; "Add route" while the sheet checks the route (v0.42)
     Array.prototype.forEach.call(ov.querySelectorAll('.sacts [data-act]'), function (b) {
-      var ok = v.ok && !(p.testing && b.getAttribute('data-act') === 'conn-test');
+      var ok = v.ok && !(p.testing && b.getAttribute('data-act') === 'conn-test') && !p.checking;
       b.classList.toggle('off', !ok); if (ok) b.removeAttribute('aria-disabled'); else b.setAttribute('aria-disabled', 'true');
     });
   }
@@ -4407,14 +4542,54 @@
     if (change(function () { S.cities.push(c); if (first) S.device.cityId = c.id; }, 'change')) { popPage(); pushPage({ page: 'city', cityId: c.id }); }
     render();
   }
-  // "Add route" (item 22): saved at once, not checked, since nothing loads
-  // from the sheet yet (data-model.md "Cities and routes"); it becomes the
-  // city's lastRoute when the city had none; the city's page opens with it
+  // "Add route" (item 22, data-model.md "Sync", v0.42): with a sheet that
+  // can answer (the city connected, online, its password not refused) the
+  // route loads first: the sheet's answer saves it checked and loaded,
+  // with its baseline, in one write; 'no-route' saves nothing and puts
+  // the error line under the field, where it stands until the text
+  // changes; 'auth' sets keyRejected as a push does; any other answer,
+  // or no sheet to ask, saves the route at once, not checked, and it
+  // loads when it can (openLoads). It becomes the city's lastRoute when
+  // the city had none; the city's page opens with it. One check at a
+  // time: the button reads "Checking…" meanwhile and a second tap does
+  // nothing. A form left before the answer comes saves the route all the
+  // same, unless the sheet does not have it
   function addRoute(p, v) {
     var c = cityById(p.cityId);
+    if (!c || p.checking) return;
     var r = { id: uuid(), code: v.code, poiCount: v.n, checked: false, loadedAt: null, lastPoi: null };
-    if (change(function () { c.routes.push(r); if (!c.lastRoute) c.lastRoute = r.id; }, 'change')) popPage();
+    function save(a) {
+      var here = spage() === p;
+      // the code checked again now (data-model.md "Cities and routes"): a
+      // second "Add route" with the same text may have been saved while
+      // the sheet answered this one; this one is dropped and the form, if
+      // it is still open, names the route the city has
+      if (c.routes.some(function (q) { return q.code.toLowerCase() === r.code.toLowerCase(); })) { p.touched.code = true; render(); return; }
+      var ok = change(function () {
+        c.routes.push(r);
+        if (!c.lastRoute) c.lastRoute = r.id;
+        if (a) loadInto(r.id, a);
+      }, 'change');
+      if (ok) { if (here) popPage(); openLoads(); }
+      render();
+    }
+    if (!canSend(c) || navigator.onLine === false) { save(null); return; }
+    p.checking = true;
     render();
+    post(c.mailboxUrl, { token: c.token, action: 'pull', route: v.code }, PULL_WAIT).then(function (a) {
+      p.checking = false;
+      if (!cityById(c.id)) { render(); return; }   // the city left the tablet meanwhile
+      var whole = !!a && typeof a === 'object';
+      if (whole && a.ok === true) { save(a); return; }
+      if (whole && a.error === 'no-route') {
+        p.sheetErr = { code: v.code, text: 'Route ' + v.code + ' is not in ' + c.name + '’s sheet. Check how you wrote it.' };
+        p.touched.code = true;
+        render();
+        return;
+      }
+      if (whole && a.error === 'auth') change(function () { c.keyRejected = true; }, 'change');
+      save(null);
+    });
   }
   // "Save" on a route's page (item 22, data-model.md "Event"): a new text
   // on a route not checked yet drops its waiting and rejected events and
@@ -4443,7 +4618,7 @@
       }
       r.poiCount = v.n;
     }, 'change');
-    if (ok) popPage();
+    if (ok) { popPage(); openLoads(); }   // v0.42: a route renamed on screen, never loaded, loads now
     render();
   }
   // ---- the mailbox (data-model.md "Mailbox", mailbox/README.md "Notes
@@ -4453,15 +4628,17 @@
   // never rejects, to the parsed answer, or to 'no-answer' (nothing in 15
   // s, a network error while the tablet is online, an answer that is not
   // the mailbox's) or 'offline' (the tablet offline, or the request failed
-  // before it left). "Test connection" uses it now; sending and loading
-  // from the sheet reuse it later. ----
+  // before it left). "Test connection", sending and loading use it (a
+  // push gives its own wait, longer, since the mailbox writes each event
+  // in turn, and a pull PULL_WAIT, since the mailbox may wait for the
+  // script lock). ----
   var REPLY_WAIT = 15000;
-  function post(url, body) {
+  function post(url, body, wait) {
     if (navigator.onLine === false) return Promise.resolve('offline');
     return new Promise(function (resolve) {
       var done = false, ctl = window.AbortController ? new AbortController() : null;
       function give(v) { if (done) return; done = true; clearTimeout(timer); resolve(v); }
-      var timer = setTimeout(function () { give('no-answer'); if (ctl) ctl.abort(); }, REPLY_WAIT);
+      var timer = setTimeout(function () { give('no-answer'); if (ctl) ctl.abort(); }, wait || REPLY_WAIT);
       var req = { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) };
       if (ctl) req.signal = ctl.signal;
       fetch(url, req).then(function (res) { return res.text(); }).then(function (t) {
@@ -4471,6 +4648,361 @@
       }).catch(function () { give(navigator.onLine === false ? 'offline' : 'no-answer'); });
     });
   }
+  // ---- sending (data-model.md "Sync", "Mailbox", "Event", "Tablet
+  // storage"; items 16, 29, 33, 34, 47, 72; v0.41) ----
+  // What goes out: per city with a link and a password, not a sample city
+  // and not keyRejected (canSend), its waiting events in seq order as one
+  // push, {token, action: 'push', events}, each event with the fields of
+  // data-model.md "Event" only (wire). A city with no connection keeps
+  // queuing. At most one push in flight per city, and only the tab that
+  // holds the Web Lock sends (writable). The events of a push carry
+  // posted, the time of the push, until an answer names them: an
+  // unanswered push goes again first, whole, with the same ids, before
+  // anything newer (batchOf). A removal whose pass is not delivered yet is
+  // held back until the pass is answered.
+  // When: SEND_DELAY after a new event, the timer restarted by the next,
+  // so several quick passes go in one push (sendSoon, from change()); at
+  // once when the app starts, comes back to the screen with focus or the
+  // network returns, on "Send now" and when a save or a test that connects
+  // clears keyRejected (sendNow). Never on a timer with nothing waiting:
+  // the retry timers are armed only by a push that got no answer, and die
+  // when nothing waits.
+  // The answer (answered): applied and duplicate make the event delivered
+  // and fold its delta into the baseline in the same change(), so the
+  // numbers on screen do not move (deliver); rejected sets the reason; an
+  // event the answer does not name stays waiting, posted, and goes again.
+  // A push that delivered something sets the city's sentAt. 'busy' tries
+  // again after a random 5 to 30 s and shows nothing; 'auth' sets
+  // keyRejected and stops the city; 'offline' and 'no-answer' keep
+  // everything waiting and try again after RETRY_PAUSES, 10 s, 30 s, 60 s,
+  // then every 2 minutes, and at once when the network returns. 'auth' and
+  // 'busy' come before the mailbox looks at any event, so the events this
+  // push marked are unposted again; after 'offline' and 'no-answer' they
+  // stay posted, since the push may have arrived.
+  var SEND_DELAY = 3000;                                   // ms after a new event, restarted by the next
+  var RETRY_PAUSES = [10000, 30000, 60000, 120000];        // after no answer: the growing pause, then every 2 minutes
+  var BUSY_MIN = 5000, BUSY_MAX = 30000;                   // after 'busy': a random pause in this range
+  var PUSH_WAIT_PER_EVENT = 2000, PUSH_WAIT_MAX = 300000;  // a push waits REPLY_WAIT plus this per event, at most 5 minutes: the mailbox writes each event in turn and stops after 4
+  var WIRE = ['id', 'ts', 'route', 'poi', 'kind', 'side', 'man', 'delta', 'ref', 'target'];
+  var sendTimer = null;   // the delay after a new event
+  var sends = {};         // per city id: { busy: a push in flight, timer: the retry, fails: pushes without an answer in a row }
+  function sendOf(cid) { return sends[cid] || (sends[cid] = { busy: false, timer: null, fails: 0 }); }
+  function canSend(c) { return !!(c && !c.sample && c.mailboxUrl && c.token && !c.keyRejected); }
+  function pauseOf(s) { return RETRY_PAUSES[Math.min(s.fails, RETRY_PAUSES.length) - 1]; }
+  // the event as the mailbox takes it: the fields of data-model.md "Event"
+  // it carries, never seq, routeId, fromType, state, reason, posted or city
+  function wire(e) {
+    var o = {};
+    WIRE.forEach(function (k) { if (e[k] !== undefined) o[k] = e[k]; });
+    return o;
+  }
+  // a city's next push: the events inside an unanswered push, else every
+  // waiting event, in seq order; a removal waits while its pass is not
+  // delivered
+  function batchOf(c) {
+    var I = ix(), posted = [], fresh = [];
+    S.events.forEach(function (e) {
+      if (e.city !== c.id || e.state !== 'waiting') return;
+      if (e.kind === 'pass' && e.delta < 0) { var p = I.byId[e.ref]; if (p && p.state !== 'delivered') return; }
+      (e.posted ? posted : fresh).push(e);
+    });
+    var list = posted.length ? posted : fresh;
+    list.sort(function (a, b) { return a.seq - b.seq; });
+    return list;
+  }
+  // whether some city has an event, not posted yet, that it could send
+  function unsent() {
+    var ok = {};
+    S.cities.forEach(function (c) { if (canSend(c)) ok[c.id] = true; });
+    return S.events.some(function (e) { return e.state === 'waiting' && !e.posted && ok[e.city]; });
+  }
+  function sendSoon() {
+    if (!writable || !unsent()) return;
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(function () { sendTimer = null; sendAll(); }, SEND_DELAY);
+  }
+  function sendNow() {
+    if (!writable) return;
+    clearTimeout(sendTimer); sendTimer = null;
+    Object.keys(sends).forEach(function (cid) { clearTimeout(sends[cid].timer); sends[cid].timer = null; });
+    sendAll();
+  }
+  function sendAll() { S.cities.forEach(function (c) { pushCity(c.id); }); }
+  function retryIn(cid, ms) {
+    var s = sendOf(cid);
+    clearTimeout(s.timer);
+    s.timer = setTimeout(function () { s.timer = null; pushCity(cid); }, ms);
+  }
+  function pushCity(cid) {
+    var c = cityById(cid), s = sendOf(cid);
+    if (!writable || !canSend(c) || s.busy) return;
+    var list = batchOf(c);
+    if (!list.length) { s.fails = 0; return; }
+    if (navigator.onLine === false) { s.fails += 1; retryIn(cid, pauseOf(s)); return; }
+    var now = Date.now(), ids = [], fresh = [];
+    list.forEach(function (e) { ids.push(e.id); if (!e.posted) fresh.push(e.id); });
+    if (!change(function () { list.forEach(function (e) { if (!e.posted) e.posted = now; }); }, 'change')) return;   // nothing leaves that the tablet could not note
+    s.busy = true;
+    render();
+    post(c.mailboxUrl, { token: c.token, action: 'push', events: list.map(wire) },
+         Math.min(PUSH_WAIT_MAX, REPLY_WAIT + PUSH_WAIT_PER_EVENT * list.length)).then(function (a) {
+      s.busy = false;
+      answered(cid, ids, fresh, a);
+      kickLoads(cid);   // v0.42: a load that waited for this push's answer goes now
+      render();
+    });
+  }
+  function answered(cid, ids, fresh, a) {
+    var c = cityById(cid), s = sendOf(cid);
+    if (!c) return;   // the city left the tablet meanwhile
+    var whole = a !== 'offline' && a !== 'no-answer' && !!a && typeof a === 'object' && (a.ok === true || a.error === 'auth' || a.error === 'busy');
+    if (!whole) { s.fails += 1; retryIn(cid, pauseOf(s)); return; }   // nothing is known: the events stay posted and go again first
+    if (a.ok !== true) {
+      change(function () {
+        var I = ix(), gone = {};
+        fresh.forEach(function (id) {
+          var e = I.byId[id];
+          if (!e) return;
+          delete e.posted;
+          // a pass unposted again that already carries its removal never
+          // reached the sheet: both leave, as Delete does on a waiting pass
+          var rm = e.kind === 'pass' && e.delta > 0 ? I.rem[id] : null;
+          if (rm && rm.state === 'waiting') { gone[id] = true; gone[rm.id] = true; }
+        });
+        S.events = S.events.filter(function (x) { return !gone[x.id]; });
+        if (a.error === 'auth') c.keyRejected = true;
+      }, 'change');
+      if (a.error === 'busy' && batchOf(c).length) retryIn(cid, BUSY_MIN + Math.random() * (BUSY_MAX - BUSY_MIN));   // only while something still waits
+      return;
+    }
+    var done = {}, refused = {}, named = 0, delivered = 0;
+    [].concat(a.applied || [], a.duplicate || []).forEach(function (id) { done[id] = true; });
+    (a.rejected || []).forEach(function (r) { if (r && r.id) refused[r.id] = typeof r.reason === 'string' && r.reason ? r.reason : 'error'; });
+    ids.forEach(function (id) { if (done[id] || refused[id]) named += 1; });
+    if (!named) { s.fails += 1; retryIn(cid, pauseOf(s)); return; }   // an answer that names none of them is no answer
+    s.fails = 0;
+    var touched = {};   // v0.42: the routes this push wrote to
+    change(function () {
+      var I = ix(), gone = {}, newest = {};
+      ids.forEach(function (id) {
+        var e = I.byId[id];
+        if (!e || e.state !== 'waiting') return;
+        if (done[id]) { deliver(e); delivered += 1; touched[e.routeId] = true; }
+        else if (refused[id]) { e.state = 'rejected'; e.reason = refused[id]; delete e.posted; }
+      });
+      if (delivered) c.sentAt = Date.now();
+      // what waited on this answer (data-model.md "Event"): the removal of
+      // a pass the sheet refused leaves with the pass, since the pass was
+      // to go and never reached the sheet; a type change the sheet refused
+      // leaves when a newer one of the same POI is queued behind it
+      S.events.forEach(function (e) {
+        if (e.kind !== 'target' || e.state === 'delivered') return;
+        var k = e.routeId + '|' + e.poi;
+        if (!newest[k] || e.seq > newest[k].seq) newest[k] = e;
+      });
+      S.events.forEach(function (e) {
+        if (e.kind === 'pass' && e.delta < 0 && e.state !== 'delivered') {
+          var p = I.byId[e.ref];
+          if (p && refused[p.id] && p.state === 'rejected') { gone[e.id] = true; gone[p.id] = true; }
+        } else if (e.kind === 'target' && refused[e.id] && e.state === 'rejected' && newest[e.routeId + '|' + e.poi] !== e) gone[e.id] = true;
+      });
+      // a delivered type change leaves the tablet: the baseline holds the
+      // target and types the type (data-model.md "Tablet storage")
+      S.events = S.events.filter(function (e) { return !gone[e.id] && !(e.kind === 'target' && e.state === 'delivered'); });
+    }, 'change');
+    // the events the answer did not name (a push the mailbox cut at 4
+    // minutes, data-model.md "Mailbox") stay posted and go again, first and
+    // whole, after the delay of a new event
+    var I = ix();
+    if (ids.some(function (id) { var e = I.byId[id]; return !!e && e.state === 'waiting'; })) retryIn(cid, SEND_DELAY);
+    // v0.42: the routes this push wrote to load again, so the tablet sees
+    // what the other cars recorded (data-model.md "Sync"); the load waits
+    // while any event of the city is still posted (kickLoads)
+    Object.keys(touched).forEach(function (rid) { loadRoute(rid); });
+  }
+  // a delivered event folds into the baseline (data-model.md "Tablet
+  // storage"): a pass adds its delta to its side and its maneuver, a type
+  // change replaces the target; a POI with no baseline starts from eight
+  // zeros and 70, as it reads; the route is checked by its first delivered
+  // event (data-model.md "Cities and routes"). Runs inside change().
+  function deliver(e) {
+    var r = routeById(e.routeId);
+    e.state = 'delivered';
+    delete e.posted;
+    if (r) r.checked = true;
+    deliveredAt[e.routeId] = ++deliverSeq;   // v0.42: the race guard of a load in flight (loaded)
+    var b = S.baseline[e.routeId] || (S.baseline[e.routeId] = {});
+    var p = b[e.poi] || (b[e.poi] = { c: zeros(), target: 70 });
+    if (e.kind === 'pass') { p.c = countsOf(p); p.c[AT[e.side]] += e.delta; p.c[AT[e.man]] += e.delta; }
+    else p.target = e.target;
+  }
+  // the moments of sending beside a new event and "Send now" (data-model.md
+  // "Sync"): the network back, the app back on the screen with focus; the
+  // control's "No internet" follows the network either way
+  window.addEventListener('online', function () { Object.keys(sends).forEach(function (cid) { sends[cid].fails = 0; }); sendNow(); resumeLoads(); render(); });
+  window.addEventListener('offline', function () { render(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') sendNow(); });
+  window.addEventListener('focus', function () { sendNow(); });
+
+  // ---- loading from the sheet (data-model.md "Sync", "Tablet storage",
+  // "Targets per POI", "Cities and routes"; items 22, 30, 72; v0.42) ----
+  // What: {token, action: 'pull', route} to the city's mailbox, one route
+  // per request. The answer replaces the route's baseline, the counts per
+  // POI (seven read as U = 0, eight as given) and the targets, with the
+  // types by the rules of "Targets per POI" (loadInto); waiting and
+  // rejected events are kept, so the numbers on screen are the new
+  // baseline plus what waits, exactly; loadedAt takes the time and the
+  // first load sets checked. Delivered events are inside the sheet's
+  // numbers already, so nothing is counted twice.
+  // When: "Load from sheet" in the Sync panel (loadNow); a new route right
+  // after "Add route" (addRoute); a route never loaded when it is first
+  // opened (openLoads); after every push that delivered something, the
+  // routes it touched (answered); and every LOAD_EVERY for the route in
+  // use while the app is on screen, online, connected and holding the Web
+  // Lock (watchLoads), since several cars drive one route and share the
+  // city's tracker (decided 2026-11-11). A sample city and a city with no
+  // connection never load (canSend), and only the tab that holds the Web
+  // Lock loads (writable).
+  // One request at a time per city (kickLoads): a load never starts while
+  // a push of that city is in flight or unanswered, its events posted; it
+  // waits in the city's queue and goes when the answer comes. A push may
+  // leave while a load is in flight, so a load's answer is applied only
+  // when no event of its route was delivered after the load left
+  // (deliveredAt, advanced by deliver) and none is posted, unanswered,
+  // when the answer arrives (postedOf); else it is dropped and the route
+  // loads again, at once or as soon as the push is answered, so a pass is
+  // never lost from the screen or counted twice by the race.
+  // The answers (loaded): 'no-route' and 'no-poi', and any other refusal,
+  // are shown under "Load from sheet" with a line that says what to fix
+  // in the sheet (loadFailLine), the route staying as it was; 'auth' sets
+  // keyRejected as a push does and stops the city until the password is
+  // fixed; 'busy' tries again after a random 5 to 30 s and shows nothing;
+  // 'offline' and 'no-answer' keep the old baseline and try again after
+  // RETRY_PAUSES, and at once when the network returns (resumeLoads).
+  var LOAD_EVERY = 120000;   // ms between the loads of the route in use while the app is on screen
+  var PULL_WAIT = 45000;     // a pull's wait: the mailbox waits up to 30 s for the script lock while another tablet's push holds it
+  var loads = {};            // per city id: { busy: the route id of the load in flight or null, queue: the route ids waiting to load, timer: the pause before the next try, fails: loads without an answer in a row }
+  var loadFail = {};         // per route id: the reason the sheet refused its last load, until a load of it succeeds
+  var deliverSeq = 0, deliveredAt = {};   // per route id: the count at the last delivery of an event of it (the race guard)
+  function loadOf(cid) { return loads[cid] || (loads[cid] = { busy: null, queue: [], timer: null, fails: 0 }); }
+  // whether an event of the route is inside an unanswered push
+  function postedOf(rid) { return S.events.some(function (e) { return e.routeId === rid && e.state === 'waiting' && !!e.posted; }); }
+  // a load of the route is wanted: queued once, and started when it can
+  function loadRoute(rid) {
+    var c = cityOfRoute(rid);
+    if (!c || !writable || !canSend(c)) return;
+    var L = loadOf(c.id);
+    if (L.busy !== rid && L.queue.indexOf(rid) < 0) L.queue.push(rid);
+    kickLoads(c.id);
+  }
+  // starts the city's next queued load when nothing stands in its way: no
+  // load in flight, no pause running, no push in flight or unanswered,
+  // the network up
+  function kickLoads(cid) {
+    var c = cityById(cid), L = loadOf(cid);
+    if (!c || !writable || L.busy || L.timer || !L.queue.length || !canSend(c) || navigator.onLine === false) return;
+    if (sendOf(cid).busy || S.events.some(function (e) { return e.city === cid && e.state === 'waiting' && !!e.posted; })) return;   // the push's answer kicks again
+    var r = routeById(L.queue[0]);
+    if (!r) { L.queue.shift(); kickLoads(cid); return; }   // the route left the tablet
+    L.busy = L.queue.shift();
+    var mark = deliveredAt[r.id] || 0;
+    render();
+    post(c.mailboxUrl, { token: c.token, action: 'pull', route: r.code }, PULL_WAIT).then(function (a) { loaded(cid, r.id, mark, a); });
+  }
+  function retryLoads(cid, ms) {
+    var L = loadOf(cid);
+    clearTimeout(L.timer);
+    L.timer = setTimeout(function () { L.timer = null; kickLoads(cid); }, ms);
+  }
+  function loaded(cid, rid, mark, a) {
+    var c = cityById(cid), L = loadOf(cid), r = routeById(rid);
+    L.busy = null;
+    if (c && r) {
+      var whole = a !== 'offline' && a !== 'no-answer' && !!a && typeof a === 'object';
+      if (!whole) { L.fails += 1; L.queue.unshift(rid); retryLoads(cid, pauseOf(L)); }   // the old baseline stays
+      else if (a.ok !== true) {
+        if (a.error === 'auth') change(function () { c.keyRejected = true; }, 'change');   // a new route stays "Not checked with the sheet yet"
+        else if (a.error === 'busy') { L.queue.unshift(rid); retryLoads(cid, BUSY_MIN + Math.random() * (BUSY_MAX - BUSY_MIN)); }
+        else { L.fails = 0; loadFail[rid] = typeof a.error === 'string' && a.error ? a.error : 'error'; }
+      }
+      // the race guard: an event of the route delivered after the load
+      // left makes the answer stale, and one still posted, unanswered,
+      // may be inside the sheet's numbers already while it still counts
+      // as waiting here; either way the answer is dropped and the route
+      // loads again, at once or as soon as the push is answered
+      else if ((deliveredAt[rid] || 0) !== mark || postedOf(rid)) L.queue.unshift(rid);
+      else { L.fails = 0; if (change(function () { loadInto(rid, a); }, 'change')) delete loadFail[rid]; }
+    }
+    render();
+    kickLoads(cid);
+  }
+  // the sheet's answer into the route (data-model.md "Tablet storage",
+  // "Targets per POI", "Cities and routes"): the baseline replaced whole,
+  // eight counts per POI, a seven read as U = 0, and the target, 70 when
+  // the sheet gives none; a stored type is kept while a target event of
+  // the POI waits or was rejected, since the sheet does not hold that
+  // change yet, or while its target equals the sheet's, else it leaves and
+  // the POI reads as the sheet's target does (typeOf): 70 Intersection, 40
+  // Straight only, 0 Not drivable; loadedAt takes the time and the route
+  // is checked. Runs inside change().
+  function loadInto(rid, a) {
+    var r = routeById(rid), tev = ix().tev[rid] || {}, ty = S.types[rid] || {}, bl = {};
+    var counts = a.counts && typeof a.counts === 'object' ? a.counts : {}, targets = a.targets && typeof a.targets === 'object' ? a.targets : {};
+    Object.keys(counts).forEach(function (n) {
+      var list = Array.isArray(counts[n]) ? counts[n].slice(0, 8) : [], c = zeros(), i;
+      for (i = 0; i < list.length; i++) c[i] = typeof list[i] === 'number' && isFinite(list[i]) ? list[i] : 0;
+      var t = typeof targets[n] === 'number' ? targets[n] : 70;
+      bl[n] = { c: c, target: t };
+      if (ty[n] && TYPES[ty[n]] && !tev[n] && TYPES[ty[n]].target !== t) delete ty[n];
+    });
+    S.baseline[rid] = bl;
+    r.loadedAt = Date.now();
+    r.checked = true;
+  }
+  // the Sync panel's line under "Load from sheet" after the sheet refused
+  // a load (items 22, 30, 72), in the words of reasonLine
+  function loadFailLine(r, c, reason) {
+    var whose = c ? c.name + '’s' : 'this city’s';
+    if (reason === 'no-route') return r.checked ? 'Route ' + r.code + ' is missing from ' + whose + ' sheet. Put it back with the same name, then tap Load from sheet again.'
+      : 'Route ' + r.code + ' is not in ' + whose + ' sheet. Check how you wrote it in Settings.';
+    if (reason === 'no-poi') return 'Route ' + r.code + ' in the sheet has a POI missing. Add it in the sheet, then tap Load from sheet again.';
+    return 'The sheet couldn’t load route ' + r.code + '. Tap Load from sheet again.';
+  }
+  // "Load from sheet" (items 29, 30): the route in use, at once; a pause
+  // after a failed load ends
+  function loadNow() {
+    var c = city(), r = route();
+    if (!writable || !c || !r || !canSend(c)) return;
+    var L = loadOf(c.id);
+    clearTimeout(L.timer); L.timer = null; L.fails = 0;
+    loadRoute(r.id);
+    render();
+  }
+  // a route never loaded loads when it is first opened (data-model.md
+  // "Sync"): the route on screen, at start, when the route or the city
+  // changes, after a route is added or saved, when the network returns and
+  // when the password is cleared
+  function openLoads() {
+    var c = city(), r = route();
+    if (c && r && !r.loadedAt) loadRoute(r.id);
+  }
+  // the network back, or the password cleared: the pauses end and every
+  // city's queue goes on
+  function resumeLoads() {
+    Object.keys(loads).forEach(function (cid) { var L = loads[cid]; clearTimeout(L.timer); L.timer = null; L.fails = 0; kickLoads(cid); });
+    openLoads();
+  }
+  // every LOAD_EVERY the route in use loads again, so the tablet sees what
+  // the other cars recorded, while the app is on screen, online, connected
+  // and holding the Web Lock; nothing while the app is in the background
+  function watchLoads() {
+    setInterval(function () {
+      if (!writable || document.visibilityState !== 'visible' || navigator.onLine === false) return;
+      var c = city(), r = route();
+      if (c && r && canSend(c)) loadRoute(r.id);
+    }, LOAD_EVERY);
+  }
+
   // the state of a city's connection on its rows (items 20, 21): the words
   // and the class of the dot, as the sync control's ('' green, 'bad' red,
   // 'off' muted). A password the sheet refused on a send (keyRejected,
@@ -4503,7 +5035,7 @@
       p.testing = false;
       p.test = { url: v.url, token: v.token, result: res, at: Date.now() };
       var c = cityById(p.cityId);
-      if (res === 'ok' && c && c.keyRejected && c.mailboxUrl === v.url && c.token === v.token) change(function () { c.keyRejected = false; }, 'change');
+      if (res === 'ok' && c && c.keyRejected && c.mailboxUrl === v.url && c.token === v.token && change(function () { c.keyRejected = false; }, 'change')) { sendNow(); resumeLoads(); }   // sending starts again at once (v0.41), and loading (v0.42)
       render();
     });
   }
@@ -4528,7 +5060,7 @@
       else if (!same || answered) { c.testedAt = null; c.testResult = null; }
       c.keyRejected = false;
     }, 'change');
-    if (ok) popPage();
+    if (ok) { popPage(); sendNow(); resumeLoads(); }   // a saved connection sends what waits at once (v0.41) and loads a route never loaded (v0.42)
     render();
   }
   // "Use this city" (item 21): asks nothing; one write; Settings stays open
@@ -4536,7 +5068,7 @@
   // city's last route, else its first, else "Add a route to start"
   function useCity(id) {
     if (!cityById(id) || id === S.device.cityId) return;
-    if (change(function () { S.device.cityId = id; }, 'change') && undoAt) hideToast();
+    if (change(function () { S.device.cityId = id; }, 'change')) { if (undoAt) hideToast(); openLoads(); }   // v0.42: its route, never loaded, loads now
     render();
   }
   // "Delete city" (item 24, frame I): asks first with the dialog of item
@@ -4612,15 +5144,16 @@
   // leaves the tablet, nothing changed in the sheet. A removal that waits
   // is dropped like a refused one, with no dialog and no toast, and its
   // pass counts again (data-model.md "Event": a waiting event may be
-  // dropped). The app sends nothing yet, so no removal is inside a push;
-  // the sending step adds that a removal already posted waits for its
-  // answer first (finding A2 of the type change audit). A waiting type
-  // change carries no button: choosing the old type again drops it.
+  // dropped). A removal inside an unanswered push (posted, v0.41) may
+  // have reached the sheet, so it waits for its answer first (finding A2
+  // of the type change audit): its button is dimmed and a tap does
+  // nothing until the answer comes. A waiting type change carries no
+  // button: choosing the old type again drops it.
   function cancelEvent(id) {
     var e = ix().byId[id];
     if (!e) return;
     if (e.kind === 'pass' && e.delta < 0) {
-      if (e.state !== 'waiting' && e.state !== 'rejected') return;
+      if ((e.state !== 'waiting' && e.state !== 'rejected') || e.posted) return;
       change(function () { S.events = S.events.filter(function (x) { return x.id !== id; }); }, 'change');
       render();
       return;
@@ -4751,8 +5284,15 @@
   function setType(rid, n, t) {
     var old = ix().tev[rid] && ix().tev[rid][n];
     var from = old ? old.fromType : typeOf(rid, n);
-    if (old) S.events = S.events.filter(function (x) { return x !== old; });
-    if (TYPES[t].target !== baseTarget(rid, n)) {
+    // v0.41: an old one inside an unanswered push stays until its answer
+    // (data-model.md "Event"); the new one is measured against the target
+    // it carries, which the sheet will hold, and goes out after it. The
+    // posted one is looked for on its own: with a change queued behind it
+    // already, old is that newer one, which is dropped as before
+    var posted = null;
+    S.events.forEach(function (e) { if (e.kind === 'target' && e.routeId === rid && e.poi === n && e.state === 'waiting' && e.posted) posted = e; });
+    if (old && old !== posted) S.events = S.events.filter(function (x) { return x !== old; });
+    if (TYPES[t].target !== (posted ? posted.target : baseTarget(rid, n))) {
       var r = routeById(rid), c = null;
       S.cities.forEach(function (q) { if (q.routes.indexOf(r) >= 0) c = q; });
       S.seq += 1;
@@ -4804,6 +5344,7 @@
     if (c && c.routes.some(function (q) { return q.id === id; })) {
       if (undoAt && id !== c.lastRoute) hideToast();   // item 36: the Undo toast closes when the route changes
       c.lastRoute = id; quietSave(); colBuilt = null;
+      openLoads();   // v0.42: a route never loaded loads when it is first opened
     }
     render();
   }
@@ -4840,6 +5381,8 @@
       // page of the city in use over its city page (v0.31)
       case 'conn-open': var cc = city(); if (cc && !cc.sample) { removeLayer('menu'); openSettings(); openCityPage(cc.id); openConnPage(cc.id); render(); } break;
       case 'showhist': ui.scope = 'route'; openHistory(); render(); break;
+      case 'sendnow': if (!t.classList.contains('off')) sendNow(); break;   // item 29 (v0.41): the panel stays and its state follows the answer
+      case 'loadsheet': if (!t.classList.contains('off')) loadNow(); break;   // item 30 (v0.42): the route in use loads at once, the panel stays
       case 'savelog': Compass.saveLog(); break;   // v0.28: Chrome downloads the file and shows its own message; the panel stays
       case 'grid': if (route()) { openGrid(); render(); } break;
       case 'history': openHistory(); render(); break;
@@ -6119,6 +6662,9 @@
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { /* fine */ }); } catch (err) { /* fine */ }
       keepFree();   // v0.40: once per U-turn city stored before, before the sample is seeded with its mark
       if (wantSample) seedSample();
+      sendNow();    // v0.41: what waits goes out when the app starts (data-model.md "Sync")
+      openLoads();  // v0.42: the route on screen, never loaded, loads (after sendNow, so it waits for the push's answer)
+      watchLoads(); // v0.42: the route in use loads every 2 minutes while the app is on screen
     }
     render();
     if (route()) requestAnimationFrame(function () { centreList(active()); });

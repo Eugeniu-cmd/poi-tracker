@@ -48,9 +48,11 @@
    v0.38 2026-11-08 — U-turns for every new city, no switch: a new cache name for app v0.38.
    v0.39 2026-11-08 — a Free POI's rings fill gold to the client's guide: a new cache name for app v0.39.
    v0.40 2026-11-09 — U-turn on the types of a U-turn city, the client's integer targets per POI: a new cache name for app v0.40.
+   v0.41 2026-11-10 — sending, the app delivers its passes to the city's mailbox: a new cache name for app v0.41. The request to the sheet's script is a cross-origin POST, so it never passes through the fetch handler below.
+   v0.42 2026-11-11 — loading from the sheet, and several cars on one route: a new cache name for app v0.42.
 */
 'use strict';
-var CACHE = 'poi-app-v0.40';   // a new name per version; the old caches are deleted
+var CACHE = 'poi-app-v0.42';   // a new name per version; the old caches are deleted
 var FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-512.png'];
 var WAIT = 3000;              // ms the network has before the cached page is shown
 
