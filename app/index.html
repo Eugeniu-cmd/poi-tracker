@@ -7,8 +7,8 @@
   network: the service worker keeps these files on the tablet.
 
   The look is the approved references, copied, not redrawn:
-  - the app CSS of docs/references/main-screen.html v0.55, the History
-    rules of docs/references/history.html v0.41 and the Settings rules
+  - the app CSS of docs/references/main-screen.html v0.56, the History
+    rules of docs/references/history.html v0.42 and the Settings rules
     of docs/references/settings.html v0.42, byte for byte
   - docs/references/_tokens.css v0.30, inlined
   - the Lucide sprite of main-screen.html, plus the plus sign, the back
@@ -16,13 +16,14 @@
   - Manrope 600, 700 and 800, latin, inlined below as WOFF2 (SIL Open
     Font License 1.1, from the @fontsource/manrope package), so no font
     is fetched from the web
-  The behaviour follows docs/screens.md v0.84 and docs/data-model.md
-  v0.39, and much of it is the code of the working prototype v19.7; the
+  The behaviour follows docs/screens.md v0.85 and docs/data-model.md
+  v0.41, and much of it is the code of the working prototype v19.7; the
   compass is the code of prototype v19.8 plus the agreement rule of
   v0.25, the focus rules of v0.32 and the confirmed GPS of v0.34. The
-  look follows v0.84 through main-screen v0.55 and settings v0.42.
-  Sending exists since v0.41, loading from the sheet since v0.42 and
-  sharing a city by QR code since v0.43.
+  look follows v0.85 through main-screen v0.56 and settings v0.42.
+  Sending exists since v0.41, loading from the sheet since v0.42,
+  sharing a city by QR code since v0.43 and one tap that sends every
+  refused pass again since v0.44.
 
   v0.1 2026-10-19 — chapter 6 step 2, a build that sends nothing: the
           working screen, the store on the tablet (one key written in one
@@ -947,6 +948,36 @@
           and the one-button dialog, which leaves APP ONLY) and
           _tokens.css v0.30; the sprite gains i-qr and i-scan, their path
           data verbatim from Lucide.
+  v0.44 2026-11-22 — "Send all again" (screens.md v0.85 items 47 and 72,
+          data-model.md v0.41 "Sync", main-screen.html v0.56 frame P,
+          history.html v0.42 frames F and I; decided 2026-11-19 and
+          2026-11-22: on 2026-11-18 the user's tablet held 66 passes the
+          sheet refused, no-poi, and the only way to send them again was
+          "Send again" on each of the 66 rows of History). One tap sends
+          every refused event of its scope again (sendAllAgain): each
+          event with state 'rejected' goes back to 'waiting' and loses
+          its reason, the same id, all of them in one change(), and the
+          sender takes them as after "Send again"; passes, removals and
+          type changes alike, nothing dropped, reordered or renumbered,
+          delivered, waiting and posted events untouched. Two places:
+          the Sync panel's row "Send all again" right under "Show in
+          History", its line "Send the 66 refused passes to the sheet
+          again", for every refused event of the city in use (syncHtml);
+          History's bar between the sub-header and the list, an error
+          dot, "66 passes refused" in the refused colour and the button
+          "Send all again", for the refused events History lists, the
+          route in Route scope and the POI in POI scope (renderHistory).
+          The count's words follow the sync control's (refusedNoun): one
+          kind named when all are of that kind, else "changes"; a
+          refused removal alone reads "change" too, since the control's
+          words for it, "to delete 1 pass", name no thing to count. Both
+          show only while their scope holds a refused event and leave
+          with the tap, never for a sample city, never dimmed for "No
+          internet" or "Not connected", no dialog and no toast. The
+          History rules copied whole from history.html v0.42 (.hbar,
+          .hbn); the shell stays main-screen v0.55's, which v0.56 does
+          not change, settings.html v0.42 and _tokens.css v0.30 stay.
+          The APP ONLY piece stays. sw.js cache poi-app-v0.44.
 -->
 <html lang="en">
 <head>
@@ -2375,6 +2406,18 @@
         font-weight: var(--w-bold); color: var(--ink-2); line-height: var(--lh-tight);
         white-space: nowrap; }
   .hq .dot { background: var(--warn); }
+  /* refused bar (item 47, v0.42): only while the scope in view holds a
+     refused change. One block on the raised surface with the panel's edge,
+     the full width of the list and as tall as a row: an error dot and the
+     count in the refused colour at the left, "Send all again" at the right,
+     the button of a refused row, --s-1 inside the edge, the radii concentric */
+  .hbar { flex: none; display: flex; align-items: center; gap: var(--s-3);
+          padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3);
+          background: var(--panel-raised); border: 1px solid var(--panel-edge);
+          border-radius: calc(var(--r-md) - var(--s-1)); }
+  .hbar .dot { background: var(--err); }
+  .hbn { flex: 1; min-width: 0; font-size: var(--t-small); font-weight: var(--w-heavy); color: var(--err);
+         line-height: var(--lh-tight); white-space: nowrap; }
   /* the list: a grid whose columns are shared by every row, so the POI
      number and the time each sit in one fixed slot as wide as the widest. A
      row element has no box of its own (display: contents): its lines are
@@ -2782,7 +2825,7 @@
   'use strict';
 
   // ================= constants (screens.md items 39, 46, 60; data-model.md) =================
-  var APP_VERSION = 'v0.43';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
+  var APP_VERSION = 'v0.44';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
   var KEY = 'poi-app:store';         // the whole store, one key, one setItem per change
   var HEADING_KEY = 'poi-app:heading';   // the compass's last course, { deg, at }, written every 2 s (data-model.md "Tablet storage")
   var DRIFT_KEY = 'poi-app:drift';       // the gyroscope's last good drift, { b: [x, y, z], at }, written when a drift is measured
@@ -3341,6 +3384,16 @@
     var n = p + r + t;
     return who + ' refused ' + (p === n ? plural(n, 'pass', 'passes') : r === n ? 'to delete ' + plural(n, 'pass', 'passes')
       : t === n ? plural(n, 'POI type change', 'POI type changes') : plural(n, 'change', 'changes'));
+  }
+  // the refused changes counted as a thing (item 47, v0.44), by the rule
+  // of refusedWords: one kind named when all are of that kind, "changes"
+  // when they are mixed. A refused removal alone counts as a change too,
+  // since the control's own words for it, "to delete 1 pass", name no
+  // thing to count. adj goes between the number and the word: "66
+  // refused passes", "1 refused POI type change", "2 refused changes"
+  function refusedNoun(p, r, t, adj) {
+    var n = p + r + t, w = p === n ? ['pass', 'passes'] : t === n ? ['POI type change', 'POI type changes'] : ['change', 'changes'];
+    return fmt(n) + (adj ? ' ' + adj : '') + ' ' + w[n === 1 ? 0 : 1];
   }
   // the Sync panel's line under "Not connected" with changes waiting (item
   // 34): one kind in its own sentence, or the kinds present, in this order,
@@ -4022,6 +4075,12 @@
         '<span class="ol"><b>' + label + '</b><small>' + esc(small) + '</small></span>' + (go ? icon('i-chev-right', 'go') : '') + '</button>';
     }
     var refusedRow = q.refused ? row('showhist', 'Show in History', 'See what the sheet refused and fix it', false, true) : '';
+    // item 47 (v0.44): "Send all again" right under "Show in History", the
+    // same row style, its line counting what the sheet refused in the
+    // control's words. It only puts the events back in the queue, so it
+    // is never dimmed for "No internet" or "Not connected"; it leaves
+    // with the tap, and never shows for a sample city, which never sends
+    var sendAllRow = q.refused && c && !c.sample ? row('sendall', 'Send all again', 'Send the ' + refusedNoun(q.rp, q.rr, q.rt, 'refused') + ' to the sheet again', false, false) : '';
     // item 72: "Send now" stays in place, dimmed with its reason, when it
     // cannot act, "Sending…" while the city's push is in flight (as "Test
     // connection" reads "Testing…", item 25), and names what waits when
@@ -4041,7 +4100,7 @@
     return '<div class="pop syncpop" role="dialog" aria-label="Sync">' +
       '<div class="pt">SYNC' + (c ? ' · ' + esc(c.name.toUpperCase()) : '') + '</div>' +
       '<div class="sstat' + (s.cls ? ' ' + s.cls : '') + '"><span class="dot"></span><span class="ol"><b>' + esc(title) + '</b><small>' + esc(line) + '</small></span></div>' +
-      refusedRow + '<div class="sdiv"></div>' +
+      refusedRow + sendAllRow + '<div class="sdiv"></div>' +
       row('sendnow', 'Send now', sendWhy || waitingWords(q.adds, q.rems, q.types), !!sendWhy, false) +
       row('loadsheet', 'Load from sheet', loadLine, !!loadWhy, false) +
       '<div class="sdiv"></div>' +
@@ -4214,9 +4273,10 @@
     var key = scope + '|' + (r ? r.id : '') + '|' + (scope === 'poi' ? n : '');
     var keep = old && histKey === key ? old.querySelector('.hlist').scrollTop : 0;
     if (histKey !== key) histShown = HIST_PAGE;   // a fresh list: History opened again, or its scope or route changed
-    var list = [], counted = 0, removals = 0;
+    var list = [], counted = 0, removals = 0, rej = { p: 0, r: 0, t: 0 };
     if (r) S.events.forEach(function (e) {
       if (e.routeId !== r.id || (scope === 'poi' && e.poi !== n)) return;
+      if (e.state === 'rejected') rej[e.kind === 'target' ? 't' : e.delta < 0 ? 'r' : 'p'] += 1;   // v0.44: the scope's refused changes, for the bar of "Send all again"
       if (counting(e, I)) counted += 1;
       if (e.kind === 'pass' && e.delta < 0) { if (e.state === 'waiting') removals += 1; return; }   // shown on its pass's row
       if (e.kind === 'target' && e.state === 'delivered') return;
@@ -4281,6 +4341,13 @@
         (left ? '<p class="hshown">' + fmt(shown) + ' of ' + fmt(list.length) + ' shown</p><button class="hmore" type="button" data-act="hist-more">Show ' + fmt(Math.min(left, HIST_PAGE)) + ' more</button>'
           : dropped ? '<p class="hend"><span>This tablet lists only its newest 3,000 passes.</span><span>Older ones are already in the sheet.</span></p>' : '') + '</div>';
     }
+    // item 47 (v0.44): while the scope holds a refused change, a bar above
+    // the list, an error dot, the count in the control's words and "Send
+    // all again", which puts every one of them back in the queue at once;
+    // never for a sample city, which never sends (history.html frames F, I)
+    var nrej = rej.p + rej.r + rej.t;
+    var bar = nrej && !c.sample ? '<div class="hbar"><span class="dot"></span><span class="hbn">' + refusedNoun(rej.p, rej.r, rej.t) + ' refused</span>' +
+      '<button class="btn" type="button" data-act="hist-sendall">Send all again</button></div>' : '';
     var sub = !r ? '<span class="hctx">' + esc(c ? c.name : 'No city') + '</span>'
       : scope === 'poi' ? '<span class="chip gold">POI ' + n + '</span><span class="hctx">' + esc(r.code) + ' · ' + esc(c.name) + '</span>'
       : '<span class="chip gold">' + esc(r.code) + '</span><span class="hctx">' + esc(c.name) + '</span>';
@@ -4289,7 +4356,7 @@
       '<button class="sg' + (scope === 'route' ? ' on' : '') + '" type="button" role="tab" aria-selected="' + (scope === 'route') + '" data-scope="route">Route</button></div></header>' +
       '<div class="hsub">' + sub + '<span class="chip">' + plural(counted, 'pass', 'passes') + '</span></div>' +
       (removals ? '<div class="hq"><span class="dot"></span>' + plural(removals, 'pass', 'passes') + ' still to delete in the sheet</div>' : '') +
-      body + '<p class="hfoot">History shows only what this tablet recorded</p>';
+      bar + body + '<p class="hfoot">History shows only what this tablet recorded</p>';
     var sec = old || document.createElement('section');
     sec.className = 'hist'; sec.setAttribute('aria-label', 'History');
     var changed = setHTML(sec, h);
@@ -5724,6 +5791,24 @@
     change(function () { e.state = 'waiting'; delete e.reason; }, 'change');
     render();
   }
+  // "Send all again" (item 47, v0.44; decided 2026-11-19 and 2026-11-22):
+  // every refused event of the scope waits again at once, each as "Send
+  // again" leaves one, the same id, its reason gone, nothing else
+  // touched, all of them in one write of the store; the sender takes
+  // them as after "Send again" (change() arms sendSoon). The scope: the
+  // city in use from the Sync panel (rid null), or the route (poi null)
+  // or the POI History lists. Never for a sample city, which never sends.
+  function sendAllAgain(rid, poi) {
+    var c = city();
+    if (!c || c.sample) return;
+    var hit = S.events.filter(function (e) {
+      if (e.state !== 'rejected') return false;
+      return rid ? e.routeId === rid && (poi === null || e.poi === poi) : e.city === c.id;
+    });
+    if (!hit.length) return;
+    change(function () { hit.forEach(function (e) { e.state = 'waiting'; delete e.reason; }); }, 'change');
+    render();
+  }
   // "Undo delete" and "Undo type change" (items 12, 13, 47): the event
   // leaves the tablet, nothing changed in the sheet. A removal that waits
   // is dropped like a refused one, with no dialog and no toast, and its
@@ -5965,6 +6050,7 @@
       // page of the city in use over its city page (v0.31)
       case 'conn-open': var cc = city(); if (cc && !cc.sample) { removeLayer('menu'); openSettings(); openCityPage(cc.id); openConnPage(cc.id); render(); } break;
       case 'showhist': ui.scope = 'route'; openHistory(); render(); break;
+      case 'sendall': sendAllAgain(null, null); break;   // item 47 (v0.44): every refused change of the city waits again; the panel stays, the row leaves with them
       case 'sendnow': if (!t.classList.contains('off')) sendNow(); break;   // item 29 (v0.41): the panel stays and its state follows the answer
       case 'loadsheet': if (!t.classList.contains('off')) loadNow(); break;   // item 30 (v0.42): the route in use loads at once, the panel stays
       case 'savelog': Compass.saveLog(); break;   // v0.28: Chrome downloads the file and shows its own message; the panel stays
@@ -5995,6 +6081,7 @@
       case 'scan-cancel': removeLayer('scan'); render(); break;   // renderScan stops the camera
       case 'close-history': removeLayer('history'); render(); break;
       case 'hist-more': histShown += HIST_PAGE; render(); break;   // item 48: the next 50 rows under the ones drawn
+      case 'hist-sendall': if (route()) sendAllAgain(route().id, ui.scope === 'poi' ? active() : null); break;   // item 47 (v0.44): the refused changes History lists, the route or the POI
       case 'undo': undo(); break;
       case 'undo-type': undoType(); break;
       case 'cancel': removeLayer('open'); render(); break;
