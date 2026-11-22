@@ -16,14 +16,15 @@
   - Manrope 600, 700 and 800, latin, inlined below as WOFF2 (SIL Open
     Font License 1.1, from the @fontsource/manrope package), so no font
     is fetched from the web
-  The behaviour follows docs/screens.md v0.85 and docs/data-model.md
-  v0.41, and much of it is the code of the working prototype v19.7; the
+  The behaviour follows docs/screens.md v0.86 and docs/data-model.md
+  v0.42, and much of it is the code of the working prototype v19.7; the
   compass is the code of prototype v19.8 plus the agreement rule of
   v0.25, the focus rules of v0.32 and the confirmed GPS of v0.34. The
-  look follows v0.85 through main-screen v0.56 and settings v0.42.
+  look follows v0.86 through main-screen v0.56 and settings v0.42.
   Sending exists since v0.41, loading from the sheet since v0.42,
-  sharing a city by QR code since v0.43 and one tap that sends every
-  refused pass again since v0.44.
+  sharing a city by QR code since v0.43, one tap that sends every
+  refused pass again since v0.44, and the route in use loads every 30
+  seconds since v0.45.
 
   v0.1 2026-10-19 — chapter 6 step 2, a build that sends nothing: the
           working screen, the store on the tablet (one key written in one
@@ -978,6 +979,22 @@
           .hbn); the shell stays main-screen v0.55's, which v0.56 does
           not change, settings.html v0.42 and _tokens.css v0.30 stay.
           The APP ONLY piece stays. sw.js cache poi-app-v0.44.
+  v0.45 2026-11-22 — the route in use loads every 30 seconds (screens.md
+          v0.86 item 30, data-model.md v0.42 "Sync"; decided 2026-11-22:
+          from 2026-11-23 three cars drive one route with one tablet
+          each on one shared tracker, and each car should see the
+          others' passes sooner). LOAD_EVERY becomes 30000, from 120000.
+          Nothing else in loading changes: the same conditions (on
+          screen, online, connected, holding the Web Lock, not a sample
+          city), a load still waits for an unanswered push, the race
+          guard stays, the load after a delivering push stays, and the
+          retry pauses after no answer (RETRY_PAUSES) do not change.
+          Three tablets make about 6 loads a minute on the mailbox, each
+          answer about 5 KB for a route of 134 POIs, far inside Apps
+          Script's limits. The canon does not change: main-screen.html
+          v0.56, history.html v0.42, settings.html v0.42 and _tokens.css
+          v0.30 stay. The APP ONLY piece stays. sw.js cache
+          poi-app-v0.45.
 -->
 <html lang="en">
 <head>
@@ -2825,7 +2842,7 @@
   'use strict';
 
   // ================= constants (screens.md items 39, 46, 60; data-model.md) =================
-  var APP_VERSION = 'v0.44';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
+  var APP_VERSION = 'v0.45';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
   var KEY = 'poi-app:store';         // the whole store, one key, one setItem per change
   var HEADING_KEY = 'poi-app:heading';   // the compass's last course, { deg, at }, written every 2 s (data-model.md "Tablet storage")
   var DRIFT_KEY = 'poi-app:drift';       // the gyroscope's last good drift, { b: [x, y, z], at }, written when a drift is measured
@@ -5074,7 +5091,7 @@
   // fixed; 'busy' tries again after a random 5 to 30 s and shows nothing;
   // 'offline' and 'no-answer' keep the old baseline and try again after
   // RETRY_PAUSES, and at once when the network returns (resumeLoads).
-  var LOAD_EVERY = 120000;   // ms between the loads of the route in use while the app is on screen
+  var LOAD_EVERY = 30000;    // ms between the loads of the route in use while the app is on screen (30 s since v0.45, decided 2026-11-22)
   var PULL_WAIT = 45000;     // a pull's wait: the mailbox waits up to 30 s for the script lock while another tablet's push holds it
   var loads = {};            // per city id: { busy: the route id of the load in flight or null, queue: the route ids waiting to load, timer: the pause before the next try, fails: loads without an answer in a row }
   var loadFail = {};         // per route id: the reason the sheet refused its last load, until a load of it succeeds
@@ -7340,7 +7357,7 @@
       if (wantSample) seedSample();
       sendNow();    // v0.41: what waits goes out when the app starts (data-model.md "Sync")
       openLoads();  // v0.42: the route on screen, never loaded, loads (after sendNow, so it waits for the push's answer)
-      watchLoads(); // v0.42: the route in use loads every 2 minutes while the app is on screen
+      watchLoads(); // v0.42: the route in use loads every LOAD_EVERY, 30 seconds since v0.45, while the app is on screen
     }
     render();
     if (route()) requestAnimationFrame(function () { centreList(active()); });

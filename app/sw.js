@@ -52,9 +52,10 @@
    v0.42 2026-11-11 — loading from the sheet, and several cars on one route: a new cache name for app v0.42.
    v0.43 2026-11-11 — sharing a city by QR code, the QR screen and the camera window: a new cache name for app v0.43.
    v0.44 2026-11-22 — "Send all again", one tap sends every refused pass again: a new cache name for app v0.44.
+   v0.45 2026-11-22 — the route in use loads every 30 seconds: a new cache name for app v0.45.
 */
 'use strict';
-var CACHE = 'poi-app-v0.44';   // a new name per version; the old caches are deleted
+var CACHE = 'poi-app-v0.45';   // a new name per version; the old caches are deleted
 var FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-512.png'];
 var WAIT = 3000;              // ms the network has before the cached page is shown
 
