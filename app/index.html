@@ -7,25 +7,27 @@
   network: the service worker keeps these files on the tablet.
 
   The look is the approved references, copied, not redrawn:
-  - the app CSS of docs/references/main-screen.html v0.57, the History
-    rules of docs/references/history.html v0.42 and the Settings rules
-    of docs/references/settings.html v0.42, byte for byte
+  - the app CSS of docs/references/main-screen.html v0.58, the History
+    rules of docs/references/history.html v0.43, the Settings rules of
+    docs/references/settings.html v0.43 and the Statistics rules of
+    docs/references/statistics.html v0.1, byte for byte
   - docs/references/_tokens.css v0.30, inlined
   - the Lucide sprite of main-screen.html, plus the plus sign, the back
     chevron, the qr-code and the scan-line of settings.html
   - Manrope 600, 700 and 800, latin, inlined below as WOFF2 (SIL Open
     Font License 1.1, from the @fontsource/manrope package), so no font
     is fetched from the web
-  The behaviour follows docs/screens.md v0.87 and docs/data-model.md
+  The behaviour follows docs/screens.md v0.88 and docs/data-model.md
   v0.44, and much of it is the code of the working prototype v19.7; the
   compass is the code of prototype v19.8 plus the agreement rule of
   v0.25, the focus rules of v0.32 and the confirmed GPS of v0.34. The
-  look follows v0.87 through main-screen v0.57 and settings v0.42.
+  look follows v0.88 through main-screen v0.58, settings v0.43 and
+  statistics v0.1.
   Sending exists since v0.41, loading from the sheet since v0.42,
   sharing a city by QR code since v0.43, one tap that sends every
   refused pass again since v0.44, the route in use loads every 30
-  seconds since v0.45, and in a U-turn city a POI counts by its total
-  of 70 since v0.46.
+  seconds since v0.45, in a U-turn city a POI counts by its total of
+  70 since v0.46, and the Statistics screen exists since v0.47.
 
   v0.1 2026-10-19 — chapter 6 step 2, a build that sends nothing: the
           working screen, the store on the tablet (one key written in one
@@ -1035,6 +1037,47 @@
           and no token changes, so the shell stays and history.html
           v0.42, settings.html v0.42 and _tokens.css v0.30 stay. The
           APP ONLY piece stays. sw.js cache poi-app-v0.46.
+  v0.47 2026-11-29 — Statistics (screens.md v0.88 items 81 and 82,
+          statistics.html v0.1, main-screen.html v0.58; decided
+          2026-11-29: since v0.46 nothing on a POI limits a maneuver
+          and the client checks the mix of 40, 15, 40 and 5 percent on
+          the whole route, so the drivers need the route's progress and
+          its mix on one screen). A chart button in the top bar, left of
+          the gear, of the gear's size and style with Lucide
+          chart-column, opens a layer over the whole screen, closed by
+          its round X, Escape or the back gesture, one layer of
+          ui.stack: the header with the route chip, the top bar's route
+          button, which lists the city's routes and shows another route
+          here alone (ui.statsRoute, in memory; the route in use does
+          not change); under it the city, the count of POIs and the
+          time of the last load; then the route's progress (routeTotals:
+          the percent, "1,938 of 9,200 passes", a bar, "7,262 to go"),
+          the tiles of POIs done, in progress, not started and to fix by
+          statusOf, with "Sheet errors" only when there is one and a
+          line counting the Not drivable and Other team POIs, the
+          maneuver mix per maneuver the city drives (counts() summed
+          over the route, the passes to fix included) against the
+          client's target, 40, 15, 40 and 5 in a U-turn city and 40, 20
+          and 40 elsewhere, on target within half a point, over or
+          behind, and the approach sides; in landscape two columns
+          (statsOf, renderStats). renderStats runs from render(), so a
+          load, a pass or a delete while the screen is open redraws it;
+          no tap reaches the discs under the layer (tapMan takes a tap
+          only with no other layer on top), so this tablet's own passes
+          are recorded on the working screen. The tap outside that
+          closes the chip's list arms the swallow of the following click
+          only when the tapped element survived the render (swallowAt):
+          the layer redraws whole when the list closes, a detached
+          target gets no click, and the next tap within 800 ms was lost.
+          No event, no store field, no sending or loading change. The
+          canon: statistics.html v0.1, its rules copied as the
+          STATISTICS block under the Settings rules; main-screen.html
+          v0.58, history.html v0.43 and settings.html v0.43 carry the
+          button in every frame's top bar and the symbol i-chart-column
+          in their sprites; no rule and no token changes, so the shell
+          stays v0.55's and _tokens.css v0.30 stays. The one key the
+          app reads, Escape, is this screen's. The APP ONLY piece
+          stays. sw.js cache poi-app-v0.47.
 -->
 <html lang="en">
 <head>
@@ -2724,6 +2767,128 @@
   .dbtns.one { grid-template-columns: 1fr; }
 
   /* ============================================================
+     STATISTICS (screens.md items 81 and 82): a layer over the whole
+     screen, opened by the chart button of the top bar, with the route's
+     progress, the POI states, the maneuver mix against the client's
+     target and the approach sides, read from the counts the app holds.
+     Tokens only, as the canon note above says.
+     ============================================================ */
+  /* the layer covers the screen on the page's own ground with the screen's
+     padding, under the menus and the dialogs; nothing in it scrolls at the
+     tablet's two sizes (item 82) */
+  .stats { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column;
+           gap: var(--s-3); padding: var(--s-4) var(--s-5) calc(var(--s-5) + env(safe-area-inset-bottom, 0px));
+           background: var(--bg); background-image: var(--bg-grad); overflow: hidden; }
+  /* the header is the sheet's (item 66): the round close button, the title
+     and, at the right, the route chip, the top bar's route button, which
+     anchors the list of the city's routes (item 82) */
+  .stpick { margin-left: auto; anchor-name: --stpick; }
+  .rmenu.stmenu { left: auto; right: round(anchor(--stpick right), 1px);
+                  top: calc(anchor(--stpick bottom) + var(--s-2)); }
+  /* under the header: the city, the count of POIs and the time of the last load */
+  .stsub { flex: none; margin: 0; font-size: var(--t-small); font-weight: var(--w-bold); color: var(--ink-2);
+           line-height: var(--lh-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* the blocks: one column in portrait; in landscape two, the progress and
+     the tiles on the left, the mix and the sides on the right */
+  .stbody { flex: 1; min-height: 0; margin-top: calc(var(--gap) - var(--s-3)); display: grid;
+            grid-template-columns: minmax(0, 1fr); gap: var(--gap); align-content: start; }
+  .stcol { min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
+  .stcard { flex: none; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-5);
+            background: var(--panel); border: 1px solid var(--panel-edge); border-radius: var(--r-md);
+            box-shadow: var(--shadow); }
+  .stlab { font-size: var(--t-small); letter-spacing: calc(var(--s-1) / 2); font-weight: var(--w-heavy);
+           color: var(--ink-2); line-height: var(--lh-tight); white-space: nowrap; }
+  /* route progress: the percent large with the passes of the required on its
+     baseline, a bar in the gold of a POI in progress, the passes to go */
+  .stbig { display: flex; align-items: baseline; gap: var(--s-3); flex-wrap: wrap; }
+  .stpct { font-size: var(--t-num-compact); font-weight: var(--w-heavy); line-height: var(--lh-tight);
+           font-variant-numeric: tabular-nums; }
+  .stof { font-size: var(--t-title); font-weight: var(--w-heavy); line-height: var(--lh-tight);
+          font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stbar { height: var(--s-4); border-radius: var(--r-sm); background: var(--prog-bg); overflow: hidden; }
+  .stbar i { display: block; height: 100%; border-radius: inherit; background: var(--prog); }
+  .sttogo { font-size: var(--t-body); font-weight: var(--w-medium); color: var(--ink-2); line-height: var(--lh-tight); }
+  /* the tiles: one per state in equal columns, the count in the state's
+     colour as the grid draws it (item 59): done green, in progress the gold
+     of its bar, not started the dim grey, to fix the warning colour and a
+     sheet error the error colour; a label too long for its tile wraps */
+  .sttiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); }
+  .sttile { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4);
+            background: var(--panel); border: 1px solid var(--panel-edge); border-radius: var(--r-md);
+            box-shadow: var(--shadow); }
+  .sttile b { font-size: var(--t-stat); font-weight: var(--w-heavy); line-height: var(--lh-tight);
+              font-variant-numeric: tabular-nums; }
+  .sttile small { font-size: var(--t-body); font-weight: var(--w-medium); color: var(--ink-2);
+                  line-height: var(--lh-tight); }
+  .sttile.done b { color: var(--ok); }
+  .sttile.part b { color: var(--prog); }
+  .sttile.none b { color: var(--ink-3); }
+  .sttile.fix b { color: var(--warn); }
+  .sttile.err b { color: var(--err); }
+  /* under the tiles, only with such POIs: how many are not counted */
+  .stnote { margin: calc(var(--s-3) - var(--gap)) 0 0; font-size: var(--t-small); font-weight: var(--w-bold);
+            color: var(--ink-2); line-height: var(--lh-tight); white-space: nowrap; }
+  /* the maneuver mix: one row per maneuver the city drives, hairlines between
+     them: the gold icon and the name, a bar of the maneuver's share of all
+     passes whose full width is 50 percent, with a mark at the target, and
+     at the right the share with one decimal over the target and the
+     difference. The rows share the list's columns (subgrid), so the bars
+     start on one line. The row's colour is its state: on target, within
+     half a point, the ok colour, over the gold of the side buttons, behind
+     the error colour; the bar's fill and the share take it. With no pass
+     the bar is empty and the share reads a dash */
+  .stmix { display: grid; grid-template-columns: [name] max-content [bar] minmax(0, 1fr) [val] max-content;
+           column-gap: var(--s-5); }
+  .stm { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
+         padding: var(--s-5) 0; border-top: 1px solid var(--line); --mix: var(--ink); }
+  .stm:first-child { border-top: 0; padding-top: var(--s-2); }
+  .stm:last-child { padding-bottom: 0; }
+  .stm.ok { --mix: var(--ok); }
+  .stm.over { --mix: var(--side); }
+  .stm.behind { --mix: var(--err); }
+  .stmn { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-label);
+          font-weight: var(--w-heavy); line-height: var(--lh-tight); white-space: nowrap; }
+  .stmn .ic { color: var(--card-glyph); }
+  .stmb { position: relative; height: var(--s-4); border-radius: var(--r-sm); background: var(--prog-bg); }
+  .stmb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--mix); }
+  .stmb em { position: absolute; top: 50%; translate: -50% -50%; width: calc(var(--s-3) / 4);
+             height: calc(var(--s-4) + var(--s-3)); background: var(--ink); }
+  .stvw { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1); }
+  .stv { font-size: var(--t-title); font-weight: var(--w-heavy); line-height: var(--lh-tight);
+         font-variant-numeric: tabular-nums; color: var(--mix); white-space: nowrap; }
+  .stvs { font-size: var(--t-small); font-weight: var(--w-bold); color: var(--ink-2); line-height: var(--lh-tight);
+          white-space: nowrap; }
+  /* coming from: the four sides, each a bar of its share of all sides, its
+     full width 50 percent too, then the count and the percent */
+  .sts { display: grid; grid-template-columns: [name] max-content [bar] minmax(0, 1fr) [val] max-content;
+         align-items: center; column-gap: var(--s-5); row-gap: var(--s-4); padding-top: var(--s-2); }
+  .stsn { font-size: var(--t-body); font-weight: var(--w-heavy); line-height: var(--lh-tight); }
+  .stsb { height: var(--s-3); border-radius: var(--r-sm); background: var(--prog-bg); overflow: hidden; }
+  .stsb i { display: block; height: 100%; border-radius: inherit; background: var(--ink-2); }
+  .stsv { font-size: var(--t-body); font-weight: var(--w-medium); color: var(--ink-2); line-height: var(--lh-tight);
+          font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* in landscape two columns (item 82) */
+  @container (orientation: landscape) {
+    .stbody { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+  /* on a short screen (item 70) the margins, the gaps and the display sizes
+     shrink and the tiles stand two to a row, so nothing scrolls at 1000 × 600 */
+  @container (max-height: 700px) {
+    .stats { padding-left: var(--s-4); padding-right: var(--s-4); }
+    .stbody, .stcol, .sttiles { gap: var(--s-3); }
+    .stcard { padding: var(--s-4); gap: var(--s-2); }
+    .stpct { font-size: var(--t-stat); }
+    .stof { font-size: var(--t-label); }
+    .sttiles { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sttile { padding: var(--s-3) var(--s-4); }
+    .sttile b { font-size: var(--t-title); }
+    .stmix { column-gap: var(--s-4); }
+    .stm { padding: var(--s-2) 0; }
+    .stv { font-size: var(--t-label); }
+    .sts { column-gap: var(--s-4); row-gap: var(--s-2); }
+  }
+
+  /* ============================================================
      APP ONLY: motion, the toast, scrolling and the states the static
      references draw as separate frames or not at all. Tokens only
      (screens.md item 68).
@@ -2831,6 +2996,7 @@
   <symbol id="i-chev-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-chart-column" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
   <!-- U-turn: Lucide undo-2, its path data unchanged, turned a quarter round its
        centre so it reads like the U-turn road sign (screens.md item 69, the one
        exception to CLAUDE.md rule 10, decided 2026-11-07) -->
@@ -2846,6 +3012,7 @@
   <span class="city" id="city"></span>
   <span class="pickwrap"><button class="route" type="button" data-act="routes" id="routeBtn"></button></span>
   <button class="sync" type="button" data-act="sync" id="syncBtn"></button>
+  <button class="gear" type="button" data-act="stats" id="statsBtn" aria-label="Statistics"><svg><use href="#i-chart-column"/></svg></button>
   <button class="gear" type="button" data-act="settings" aria-label="Settings"><svg><use href="#i-settings"/></svg></button>
 </header>
 <div class="body">
@@ -2882,7 +3049,7 @@
   'use strict';
 
   // ================= constants (screens.md items 39, 46, 60; data-model.md) =================
-  var APP_VERSION = 'v0.46';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
+  var APP_VERSION = 'v0.47';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
   var KEY = 'poi-app:store';         // the whole store, one key, one setItem per change
   var HEADING_KEY = 'poi-app:heading';   // the compass's last course, { deg, at }, written every 2 s (data-model.md "Tablet storage")
   var DRIFT_KEY = 'poi-app:drift';       // the gyroscope's last good drift, { b: [x, y, z], at }, written when a drift is measured
@@ -3494,11 +3661,12 @@
   // last: { k: 'open', man } the open compass, { k: 'menu', name },
   // { k: 'history' }, { k: 'grid' }, { k: 'settings' }, { k: 'spage', page }
   // a page of Settings over its list (v0.30), { k: 'dialog', d },
-  // { k: 'scan', msg } the camera window (v0.43).
+  // { k: 'scan', msg } the camera window (v0.43), { k: 'stats' } the
+  // Statistics screen (v0.47).
   // Each layer has one
   // entry in the browser's history, so the Android back gesture closes
   // exactly one, the topmost, and leaves the app only when nothing is open.
-  var ui = { stack: [], scope: 'poi', ring: null, railN: null, busy: false };
+  var ui = { stack: [], scope: 'poi', ring: null, railN: null, busy: false, statsRoute: null };
   function top() { return ui.stack[ui.stack.length - 1] || null; }
   function find(k) { for (var i = 0; i < ui.stack.length; i++) if (ui.stack[i].k === k) return ui.stack[i]; return null; }
   function removeLayer(k) {
@@ -3509,6 +3677,12 @@
   function openHistory() { removeLayer('open'); removeLayer('menu'); if (!find('history')) ui.stack.push({ k: 'history' }); }
   function openGrid() { removeLayer('open'); removeLayer('menu'); ui.stack.push({ k: 'grid' }); }
   function openSettings() { removeLayer('open'); removeLayer('menu'); if (!find('settings')) ui.stack.push({ k: 'settings' }); }
+  // Statistics (items 81, 82; v0.47): a layer over the whole screen. It
+  // opens on the route in use; its chip can show another route of the
+  // city here alone (ui.statsRoute, in memory, never stored), and closing
+  // it takes the chip's open list with it
+  function openStats() { removeLayer('open'); removeLayer('menu'); if (!find('stats')) { ui.statsRoute = null; ui.stack.push({ k: 'stats' }); } }
+  function closeStats() { var m = find('menu'); if (m && m.name === 'stroutes') removeLayer('menu'); removeLayer('stats'); }
   function openDialog(d) { removeLayer('open'); removeLayer('menu'); removeLayer('dialog'); ui.stack.push({ k: 'dialog', d: d }); }
   function closeTop() { var l = ui.stack.pop(); if (l && l.k === 'open') clearTimeout(openTimer); }
   // The pages of Settings (items 66, 74; v0.30) are layers of their own,
@@ -3589,6 +3763,7 @@
     renderOverlays();
     renderScan();
     renderHistory();
+    renderStats();
     syncHistory();
   }
 
@@ -4447,6 +4622,101 @@
     if (!old) main.appendChild(sec);
     if (changed || histKey !== key) { var hl = sec.querySelector('.hlist'); if (hl) hl.scrollTop = keep; }
     histKey = key;
+  }
+
+  // ================= Statistics (screens.md items 81, 82; v0.47) =================
+  // the route the screen shows: the one its chip picked while it is a route
+  // of the city in use, else the route in use
+  function statsRoute() {
+    var c = city();
+    if (ui.statsRoute && c) for (var i = 0; i < c.routes.length; i++) if (c.routes[i].id === ui.statsRoute) return c.routes[i];
+    return route();
+  }
+  // the client's target per maneuver, in percent of all passes of the route:
+  // 40, 15, 40 and 5 in a U-turn city; 40, 20 and 40 in a city without
+  // U-turns (the client's evaluation of such a city, checked 2026-10-23)
+  var MIX_TARGET = { L: 40, St: 15, R: 40, U: 5 }, MIX_TARGET_THREE = { L: 40, St: 20, R: 40 };
+  // the route's numbers: the route summary's totals (routeTotals), the POIs
+  // per state as the grid draws them (statusOf; out: Not drivable and Other
+  // team), and over every POI the passes per maneuver and per side from
+  // counts(), the sheet plus this tablet's waiting passes, the passes to
+  // fix included, with their totals
+  function statsOf(r) {
+    var t = routeTotals(r), st = { done: 0, part: 0, none: 0, fix: 0, err: 0, out: 0 }, m = { L: 0, St: 0, R: 0, U: 0 }, s = { N: 0, S: 0, W: 0, E: 0 }, mt = 0, stt = 0;
+    for (var n = 1; n <= r.poiCount; n++) {
+      var k = counts(r.id, n), x = statusOf(r.id, n, k);
+      st[x === 'nd' || x === 'team' ? 'out' : x === '' ? 'none' : x] += 1;
+      MANS.forEach(function (a) { m[a] += k.m[a]; });
+      SIDES.forEach(function (a) { s[a] += k.s[a]; });
+      mt += k.mt; stt += k.total;
+    }
+    var req = t.done + t.togo;
+    return { done: t.done, togo: t.togo, required: req, pct: req ? Math.round(t.done / req * 100) : 0, st: st, m: m, mt: mt, s: s, stt: stt };
+  }
+  // a bar whose full width is 50 percent: the share, twice, capped at the full width
+  function halfBar(share) { return (share === null ? 0 : Math.min(100, share * 2)).toFixed(2) + '%'; }
+  // the layer: the header with the close button, the title and the route
+  // chip, the line under it, the blocks in two columns, which stack in
+  // portrait, and the chip's open list. Redrawn by every render, so the
+  // numbers follow a load, a pass or a delete while it is open; setHTML
+  // writes only what changed
+  function renderStats() {
+    var scr = $('scr'), old = scr.querySelector('.stats'), open = !!find('stats');
+    if (!open) { if (old) old.remove(); return; }
+    var c = city(), r = statsRoute(), m = find('menu'), listOpen = !!(m && m.name === 'stroutes');
+    var h = '<header class="shead"><button class="xbtn" type="button" data-act="close-stats" aria-label="Close"><svg><use href="#i-x"/></svg></button>' +
+      '<span class="stt"><span class="stitle">Statistics</span></span>' +
+      '<span class="stpick"><button class="route" type="button" data-act="stroutes" aria-expanded="' + listOpen + '">' + esc(r ? r.code : 'No routes yet') + icon(listOpen ? 'i-chev-up' : 'i-chev-down') + '</button></span></header>';
+    if (c && r) {
+      var z = statsOf(r), tg = uturnsOf(r.id) ? MIX_TARGET : MIX_TARGET_THREE;
+      h += '<p class="stsub">' + esc(c.name) + ' · ' + plural(r.poiCount, 'POI', 'POIs') + (r.loadedAt ? ' · loaded ' + stamp(r.loadedAt) : '') + '</p>';
+      // route progress: the route summary's own numbers, required = counted + to go
+      var prog = '<section class="stcard"><div class="stlab">ROUTE PROGRESS</div>' +
+        '<div class="stbig"><b class="stpct">' + z.pct + '%</b><span class="stof">' + fmt(z.done) + ' of ' + fmt(z.required) + ' passes</span></div>' +
+        '<div class="stbar"><i style="width: ' + (z.required ? (z.done / z.required * 100).toFixed(2) : '0') + '%"></i></div>' +
+        '<div class="sttogo">' + fmt(z.togo) + ' to go</div></section>';
+      // the tiles: four states, a fifth for sheet errors only when there is one
+      var tiles = [['done', z.st.done, 'POIs done'], ['part', z.st.part, 'In progress'], ['none', z.st.none, 'Not started'], ['fix', z.st.fix, 'To fix']];
+      if (z.st.err) tiles.push(['err', z.st.err, 'Sheet errors']);
+      var tl = '<div class="sttiles">' + tiles.map(function (x) { return '<div class="sttile ' + x[0] + '"><b>' + fmt(x[1]) + '</b><small>' + x[2] + '</small></div>'; }).join('') + '</div>' +
+        (z.st.out ? '<p class="stnote">' + fmt(z.st.out) + ' not counted: not drivable or other team</p>' : '');
+      // the mix: the share with one decimal, the difference to the target from
+      // that rounded share, on target within half a point; with no pass yet
+      // a dash, an empty bar and the target alone
+      var rows = mansOf(r.id).map(function (a) {
+        var share = z.mt ? z.m[a] / z.mt * 100 : null, cls = '', val = '–', line = 'target ' + tg[a] + '%';
+        if (share !== null) {
+          var sh = Math.round(share * 10) / 10, d = Math.round((sh - tg[a]) * 10) / 10;
+          cls = Math.abs(d) <= 0.5 ? 'ok' : d > 0 ? 'over' : 'behind';
+          val = sh.toFixed(1) + '%';
+          line += ' · ' + (cls === 'ok' ? 'on target' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(1) + (d > 0 ? ' over' : ' behind'));
+        }
+        return '<div class="stm' + (cls ? ' ' + cls : '') + '"><span class="stmn">' + icon(MAN_ICON[a]) + MAN_NAME[a] + '</span>' +
+          '<span class="stmb"><i style="width: ' + halfBar(share) + '"></i><em style="left: ' + (tg[a] * 2) + '%"></em></span>' +
+          '<span class="stvw"><b class="stv">' + val + '</b><small class="stvs">' + line + '</small></span></div>';
+      }).join('');
+      var mix = '<section class="stcard"><div class="stlab">MANEUVER MIX · CLIENT’S TARGET</div><div class="stmix">' + rows + '</div></section>';
+      // the sides: each side's count and its percent of all sides, a dash with no pass
+      var sides = '<section class="stcard"><div class="stlab">COMING FROM</div><div class="sts">' + SIDES.map(function (a) {
+        var share = z.stt ? z.s[a] / z.stt * 100 : null;
+        return '<span class="stsn">' + SIDE_NAME[a] + '</span><span class="stsb"><i style="width: ' + halfBar(share) + '"></i></span>' +
+          '<span class="stsv">' + fmt(z.s[a]) + ' · ' + (share === null ? '–' : Math.round(share) + '%') + '</span>';
+      }).join('') + '</div></section>';
+      h += '<div class="stbody"><div class="stcol">' + prog + tl + '</div><div class="stcol">' + mix + sides + '</div></div>';
+      // the chip's list of the city's routes (item 82), under the chip with
+      // right edges aligned, built as the route menu and standing inside the
+      // layer after its anchor; the route the screen shows is marked, and a
+      // choice changes that route alone
+      if (listOpen) h += '<div class="rmenu stmenu" role="listbox" aria-label="Routes">' + c.routes.map(function (q) {
+        var t = routeTotals(q);
+        return '<button class="ritem' + (q.id === r.id ? ' on' : '') + '" type="button" data-stroute="' + esc(q.id) + '"><b>' + esc(q.code) +
+          '</b><small>' + t.poisDone + ' of ' + t.drivable + ' done</small>' + icon('i-check', 'chk') + '</button>';
+      }).join('') + '</div>';
+    }
+    var sec = old || document.createElement('section');
+    sec.className = 'stats'; sec.setAttribute('aria-label', 'Statistics');
+    setHTML(sec, h);
+    if (!old) scr.appendChild(sec);
   }
 
   // ================= feedback: toast, chime, vibration (items 36, 62) =================
@@ -6122,6 +6392,7 @@
     if (t.hasAttribute('data-poi')) { selectPoi(+t.getAttribute('data-poi'), !!find('grid')); return; }
     if (t.hasAttribute('data-type')) { pickType(t.getAttribute('data-type')); return; }
     if (t.hasAttribute('data-route')) { selectRoute(t.getAttribute('data-route')); return; }
+    if (t.hasAttribute('data-stroute')) { ui.statsRoute = t.getAttribute('data-stroute'); removeLayer('menu'); render(); return; }   // item 82 (v0.47): the Statistics chip's choice, this screen alone
     if (t.hasAttribute('data-theme-set')) { setTheme(t.getAttribute('data-theme-set')); return; }
     if (t.hasAttribute('data-city')) { openCityPage(t.getAttribute('data-city')); render(); return; }
     if (t.hasAttribute('data-rpage')) { openRoutePage(t.getAttribute('data-rpage')); render(); return; }
@@ -6146,6 +6417,11 @@
       case 'history': openHistory(); render(); break;
       case 'close-grid': removeLayer('grid'); render(); break;
       case 'settings': openSettings(); render(); break;
+      // Statistics (items 81, 82; v0.47): the chart button opens it on the
+      // route in use; the chip opens and closes its list; the X closes it
+      case 'stats': if (route()) { openStats(); render(); } break;
+      case 'stroutes': if (m && m.name === 'stroutes') removeLayer('menu'); else openMenu('stroutes'); render(); break;
+      case 'close-stats': closeStats(); render(); break;
       case 'close-settings': closeSettings(); render(); break;
       case 'delete-all': askDeleteAll(); break;
       // Settings step 2 (v0.30): the pages of Settings and their controls
@@ -6185,19 +6461,32 @@
   // a tap outside an open menu only closes it: nothing under it reacts,
   // another menu's control included (item 66). Its own control still
   // toggles it shut through the click.
-  var MENU_OWN = { routes: '[data-act="routes"]', type: '[data-act="typemenu"]', sync: '[data-act="sync"]' };
+  var MENU_OWN = { routes: '[data-act="routes"]', type: '[data-act="typemenu"]', sync: '[data-act="sync"]', stroutes: '[data-act="stroutes"]' };
   document.addEventListener('pointerdown', function (e) {
     var m = find('menu');
     if (!m || top() !== m) return;
     if (e.target.closest('.rmenu, .pop')) return;
     if (e.target.closest(MENU_OWN[m.name])) return;
     removeLayer('menu'); render();
-    swallowAt = Date.now();
+    // the click that follows this tap is swallowed below; a tap whose
+    // element the render redrew away gets no click (Chrome fires none on
+    // a detached target), so nothing is armed, else the next tap within
+    // 800 ms would be lost: the Statistics layer redraws whole when its
+    // chip's list closes (v0.47)
+    swallowAt = e.target.isConnected ? Date.now() : 0;
     e.stopPropagation(); e.preventDefault();
   }, true);
   document.addEventListener('click', function (e) {
     if (swallowAt && Date.now() - swallowAt < 800) { swallowAt = 0; e.stopPropagation(); e.preventDefault(); }
   }, true);
+  // Statistics closes on Escape too (item 82; the one key the app reads,
+  // item 66 names none): the chip's open list first, then the screen, one
+  // layer per press, as the back gesture closes them
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || blocked) return;
+    var l = top();
+    if (l && (l.k === 'stats' || (l.k === 'menu' && l.name === 'stroutes' && find('stats')))) { closeTop(); render(); }
+  });
   // menus close when the screen turns (item 66)
   var lastShape = innerWidth > innerHeight;
   window.addEventListener('resize', function () {
