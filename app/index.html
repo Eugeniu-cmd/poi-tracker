@@ -7,7 +7,7 @@
   network: the service worker keeps these files on the tablet.
 
   The look is the approved references, copied, not redrawn:
-  - the app CSS of docs/references/main-screen.html v0.56, the History
+  - the app CSS of docs/references/main-screen.html v0.57, the History
     rules of docs/references/history.html v0.42 and the Settings rules
     of docs/references/settings.html v0.42, byte for byte
   - docs/references/_tokens.css v0.30, inlined
@@ -16,15 +16,16 @@
   - Manrope 600, 700 and 800, latin, inlined below as WOFF2 (SIL Open
     Font License 1.1, from the @fontsource/manrope package), so no font
     is fetched from the web
-  The behaviour follows docs/screens.md v0.86 and docs/data-model.md
-  v0.42, and much of it is the code of the working prototype v19.7; the
+  The behaviour follows docs/screens.md v0.87 and docs/data-model.md
+  v0.44, and much of it is the code of the working prototype v19.7; the
   compass is the code of prototype v19.8 plus the agreement rule of
   v0.25, the focus rules of v0.32 and the confirmed GPS of v0.34. The
-  look follows v0.86 through main-screen v0.56 and settings v0.42.
+  look follows v0.87 through main-screen v0.57 and settings v0.42.
   Sending exists since v0.41, loading from the sheet since v0.42,
   sharing a city by QR code since v0.43, one tap that sends every
-  refused pass again since v0.44, and the route in use loads every 30
-  seconds since v0.45.
+  refused pass again since v0.44, the route in use loads every 30
+  seconds since v0.45, and in a U-turn city a POI counts by its total
+  of 70 since v0.46.
 
   v0.1 2026-10-19 — chapter 6 step 2, a build that sends nothing: the
           working screen, the store on the tablet (one key written in one
@@ -995,6 +996,45 @@
           v0.56, history.html v0.42, settings.html v0.42 and _tokens.css
           v0.30 stay. The APP ONLY piece stays. sw.js cache
           poi-app-v0.45.
+  v0.46 2026-11-29 — a POI counts by its total of 70 in a U-turn city
+          (screens.md v0.87 items 39 and 46, data-model.md v0.44
+          "Targets per POI", main-screen.html v0.57 frame Y; decided
+          2026-11-29: on 2026-11-23 the other teams' passes of a shared
+          route were loaded into the tracker, driven in other mixes the
+          client allows, 35 Left alone or 40 U-turns on one POI, and
+          the tablets marked about 25 POIs over or to fix although the
+          data is right). In a U-turn city Intersection, No straight,
+          No left and No right count the way Free does, the mark
+          byTotal on their records in withSplits (Free carries it in
+          TYPES): fitFix counts the passes of the maneuvers the type
+          allows together, fit the smaller of their sum and 70, fix the
+          passes of a maneuver the type does not allow and the passes
+          past 70; lockOf locks an allowed maneuver only at 70, so "Too
+          many …" and "… is done" no longer apply to these types, while
+          a maneuver the type does not allow locks with its caption as
+          before; toFixText splits the sheet's passes to fix the same
+          way; the card (renderCard) is Free's, the heading PASSES and
+          each allowed ring showing the passes driven and filling gold
+          to its guide number, the type's numbers held as guide beside
+          the split, full at and past it with no "over", while a not
+          allowed maneuver's ring stays as before; consequences() asks
+          for the maneuvers the new type does not allow and then for
+          the allowed ones together, "With No straight, a POI takes 70
+          passes. This POI has 75: 5 too many.", and its switch counts
+          those passes alone, the newest first, as Free's branch did,
+          which this branch now is. Every reader goes through fitFix,
+          statusOf and lockOf, so the rows, the grid, the mini-map, the
+          route summary, the counter, the rest lines and History's
+          sub-header follow. The numbers in U_SPLIT stay as the guide,
+          shown by the pill; the sample's spread keeps spreading a
+          typed POI's counts by them. Free, Straight only, Not
+          drivable, Other team and a city without U-turns do not
+          change; no event, no stored type, no target and no migration:
+          every target of these types stays 70. The canon:
+          main-screen.html v0.57 frame Y draws the new card; no rule
+          and no token changes, so the shell stays and history.html
+          v0.42, settings.html v0.42 and _tokens.css v0.30 stay. The
+          APP ONLY piece stays. sw.js cache poi-app-v0.46.
 -->
 <html lang="en">
 <head>
@@ -2842,7 +2882,7 @@
   'use strict';
 
   // ================= constants (screens.md items 39, 46, 60; data-model.md) =================
-  var APP_VERSION = 'v0.45';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
+  var APP_VERSION = 'v0.46';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
   var KEY = 'poi-app:store';         // the whole store, one key, one setItem per change
   var HEADING_KEY = 'poi-app:heading';   // the compass's last course, { deg, at }, written every 2 s (data-model.md "Tablet storage")
   var DRIFT_KEY = 'poi-app:drift';       // the gyroscope's last good drift, { b: [x, y, z], at }, written when a drift is measured
@@ -2862,10 +2902,15 @@
   // and the menu for a type with no split. guide (v0.39) is the client's
   // guide for a Free POI, 40, 15, 40 and 5 percent of 70: Left 28,
   // Straight 11, Right 28, U-turn 3. A hint only: the card's rings fill
-  // to it (renderCard), nothing locks before 70. In a U-turn city the
-  // typed POIs take U_SPLIT below instead (spec()).
+  // to it (renderCard), nothing locks before 70. byTotal (v0.46) marks a
+  // type that counts by its total: fitFix counts the maneuvers it allows
+  // together against the target, lockOf locks them only at the target,
+  // and the type's numbers are a guide (data-model.md "Targets per
+  // POI"): Free here, and in a U-turn city Intersection, No straight, No
+  // left and No right (withSplits). In a U-turn city the typed POIs take
+  // U_SPLIT below instead (spec()).
   var TYPES = {
-    free: { label: 'Free',          target: 70, split: { L: 70, St: 70, R: 70, U: 70 }, free: true, line: '70 passes · no limits', guide: { L: 28, St: 11, R: 28, U: 3 } },
+    free: { label: 'Free',          target: 70, split: { L: 70, St: 70, R: 70, U: 70 }, free: true, byTotal: true, line: '70 passes · no limits', guide: { L: 28, St: 11, R: 28, U: 3 } },
     int:  { label: 'Intersection',  target: 70, split: { L: 28, St: 14, R: 28 } },
     nost: { label: 'No straight',   target: 70, split: { L: 35, St: 0, R: 35 }, cap: 'No straight at this POI' },
     nol:  { label: 'No left',       target: 70, split: { L: 0, St: 14, R: 56 }, cap: 'No left turn at this POI' },
@@ -2885,20 +2930,26 @@
   // every POI. Free's guide is Intersection's numbers for the POI.
   // Straight only, Not drivable, Other team and every target stay as in
   // TYPES, so no change among the types at 70 sends a target event.
+  // Since v0.46 (decided 2026-11-29: the other teams drive mixes the
+  // client allows, and the locks at these numbers marked their POIs over
+  // or to fix) the four types count by their total of 70, as Free does,
+  // and the numbers here are the guide: withSplits marks their records
+  // byTotal and holds the numbers as guide too, so the pill shows them
+  // and the card's rings fill to them (renderCard).
   var U_SPLIT = {
     odd:  { int: { L: 28, St: 11, R: 28, U: 3 } },
     even: { int: { L: 28, St: 10, R: 28, U: 4 } },
     any:  { nost: { L: 33, St: 0, R: 33, U: 4 }, nol: { L: 0, St: 17, R: 47, U: 6 }, nor: { L: 47, St: 17, R: 0, U: 6 } }
   };
   // the eight types' records in a U-turn city, per parity of the POI
-  // number: copies of TYPES with the splits of U_SPLIT and Free's guide
+  // number: copies of TYPES with the splits of U_SPLIT, whose types count
+  // by their total with the split as their guide (v0.46), and Free's guide
   function withSplits(parity) {
     var out = {};
     Object.keys(TYPES).forEach(function (t) {
-      var T = {}, k;
+      var T = {}, k, u = U_SPLIT[parity][t] || U_SPLIT.any[t];
       for (k in TYPES[t]) T[k] = TYPES[t][k];
-      if (U_SPLIT[parity][t]) T.split = U_SPLIT[parity][t];
-      else if (U_SPLIT.any[t]) T.split = U_SPLIT.any[t];
+      if (u) { T.split = u; T.guide = u; T.byTotal = true; }
       if (t === 'free') T.guide = U_SPLIT[parity].int;
       out[t] = T;
     });
@@ -3136,13 +3187,19 @@
   // of its count and its share; fix, the passes that do not fit, all of a
   // forbidden maneuver's count and the excess of an allowed one; toGo, the
   // sum of the rings' "more". fit never exceeds the target and equals it
-  // exactly when every ring is closed. On a Free POI, which has no shares,
-  // fit is the smaller of the total over all four maneuvers and 70 and fix
-  // the passes past 70 (data-model.md "Targets per POI").
+  // exactly when every ring is closed. On a type that counts by its total
+  // (byTotal: Free, and in a U-turn city Intersection, No straight, No
+  // left and No right since v0.46, data-model.md "Targets per POI") the
+  // passes of the maneuvers it allows count together: fit is the smaller
+  // of their sum and the target, fix the passes of a maneuver it does not
+  // allow and the passes past the target.
   function fitFix(k, T) {
     var fit = 0, fix = 0;
-    if (T.free) { fit = Math.min(k.mt, T.target); fix = k.mt - fit; }
-    else MANS.forEach(function (m) {
+    if (T.byTotal) {
+      var have = 0;
+      MANS.forEach(function (m) { if (T.split[m]) have += k.m[m]; });
+      fit = Math.min(have, T.target); fix = k.mt - fit;
+    } else MANS.forEach(function (m) {
       var share = T.split[m] || 0;
       fit += Math.min(k.m[m], share);
       fix += Math.max(0, k.m[m] - share);
@@ -3262,9 +3319,12 @@
       wRem[AT[e.side]] += 1; wRem[AT[e.man]] += 1;
     });
     var inSheet = 0;
-    // on a Free POI the sheet's passes past 70, else per maneuver the sheet's passes past the share
-    if (T.free) { MANS.forEach(function (m) { inSheet += Math.max(0, bc[AT[m]] - wRem[AT[m]]); }); inSheet = Math.max(0, inSheet - T.target); }
-    else MANS.forEach(function (m) { inSheet += Math.max(0, bc[AT[m]] - wRem[AT[m]] - (T.split[m] || 0)); });
+    // on a type that counts by its total the sheet's passes of a maneuver it does not allow and its allowed passes past the target, else per maneuver the sheet's passes past the share
+    if (T.byTotal) {
+      var allowed = 0;
+      MANS.forEach(function (m) { var inM = Math.max(0, bc[AT[m]] - wRem[AT[m]]); if (T.split[m]) allowed += inM; else inSheet += inM; });
+      inSheet += Math.max(0, allowed - T.target);
+    } else MANS.forEach(function (m) { inSheet += Math.max(0, bc[AT[m]] - wRem[AT[m]] - (T.split[m] || 0)); });
     var here = f.fix - inSheet;
     return inSheet > 0 && here > 0 ? plural(inSheet, 'pass', 'passes') + ' to fix in the sheet and ' + fmt(here) + ' in History'
       : inSheet > 0 ? plural(inSheet, 'pass', 'passes') + ' to fix in the sheet'
@@ -3284,9 +3344,10 @@
     if (st === 'fix') return { cls: 'fix', text: toFixText(rid, n, k, T), all: true };
     if (st === 'done') return { cls: 'ok', text: 'This POI is done: ' + fitFix(k, T).fit + ' of ' + T.target, all: true };
     if (man) {
-      if (T.free) return null;   // item 46: on a Free POI nothing locks before 70
       // a maneuver the type does not allow; U-turn on any of the six types (item 46)
       if (!T.split[man]) return { cls: 'info', text: man === 'U' ? 'No U-turn at this POI' : T.cap, rank: 3 };
+      // item 46: a type that counts by its total locks an allowed maneuver only at the target (Free; the four types of a U-turn city since v0.46)
+      if (T.byTotal) return null;
       if (k.m[man] > T.split[man]) return { cls: 'info', text: 'Too many ' + MAN_NAME[man] + ': ' + k.m[man] + ' of ' + T.split[man], rank: 1 };
       if (k.m[man] === T.split[man]) return { cls: 'info', text: MAN_NAME[man] + ' is done: ' + k.m[man] + ' of ' + T.split[man], rank: 2 };
     }
@@ -3296,7 +3357,9 @@
   // decided 2026-10-25): a sheet error, then passes to fix, which a not
   // drivable POI with passes has too (decision D3), or the POI done, then
   // Not drivable, then an allowed maneuver over its share, then a maneuver
-  // done, then a maneuver the type does not allow, whatever its passes.
+  // done (neither on a type that counts by its total, whose allowed
+  // maneuvers lock only at the target), then a maneuver the type does not
+  // allow, whatever its passes.
   // Between two maneuvers with the same reason, Left comes before Straight
   // and Straight before Right. The class follows the reason (err, fix, ok,
   // info). The locks are lockOf's and do not change with the caption.
@@ -3717,15 +3780,19 @@
   // 9), so it follows the active POI, a new pass and an undo.
   // In a U-turn city (item 39, frames X, Y, AA) the rings form a diamond
   // (.two.four): Left, Straight and Right as in the pyramid and U-turn
-  // under Straight (.mz.u). On a Free POI the heading reads "PASSES" and
-  // each ring shows the count driven and fills gold to the client's guide
-  // for its maneuver (T.guide, v0.39; since v0.40 Intersection's numbers
-  // for the POI, spec), at most full, with no "more", no "Done" and no
-  // "over": the guide is a hint, nothing locks.
+  // under Straight (.mz.u). On a POI whose type counts by its total
+  // (byTotal: Free, and in a U-turn city Intersection, No straight, No
+  // left and No right since v0.46) the heading reads "PASSES" and each
+  // allowed ring shows the count driven and fills gold to the guide for
+  // its maneuver (T.guide: Free's the client's guide, v0.39, since v0.40
+  // Intersection's numbers for the POI, spec; a typed POI's own numbers),
+  // at most full, with no "more", no "Done" and no "over": the guide is a
+  // hint, nothing locks before the target. A maneuver such a type does
+  // not allow keeps the ring of the chain below.
   function renderCard() {
     var r = route(), n = r ? active() : 0, four = r ? uturnsOf(r.id) : false;
     var k = r ? counts(r.id, n) : counts(null, 0), T = r ? typeAt(r.id, n) : null;
-    var last = undoTarget(), head = '<span class="spt">' + (T && T.free ? 'PASSES' : 'TO GO') + '</span>';
+    var last = undoTarget(), head = '<span class="spt">' + (T && T.byTotal ? 'PASSES' : 'TO GO') + '</span>';
     if (last) {
       var when = stamp(last.ts);
       head += '<span class="lp" role="img" aria-label="Last pass: ' + MAN_NAME[last.man] + ' from ' + SIDE_NAME[last.side] + ' at ' + when + '">' +
@@ -3737,7 +3804,7 @@
       // item 39: a maneuver the type does not allow fades with a dash on an
       // empty track while it has no passes; with passes it reads "+26 over"
       // below, like a count past a share (frames S and T)
-      if (T && T.free) { val = '<b class="rv">' + have + '</b>'; fill = Math.round(Math.min(Math.max(have, 0), T.guide[m]) / T.guide[m] * 100); }
+      if (T && T.byTotal && share) { val = '<b class="rv">' + have + '</b>'; fill = Math.round(Math.min(Math.max(have, 0), T.guide[m]) / T.guide[m] * 100); }
       else if (!share && !(have > 0)) { cls += ' off'; val = '<b class="rv">—</b>'; fill = 0; }
       else if (have < share) { val = '<b class="rv">' + (share - have) + '</b><small>more</small>'; fill = Math.round(Math.max(have, 0) / share * 100); }
       else if (have === share) { cls += ' ok'; val = '<b class="dn">Done</b>'; fill = 100; }
@@ -5865,19 +5932,19 @@
   // rest that do not fit were typed into the sheet by hand. Not drivable
   // counts every pass, the larger of the sides' and the maneuvers'
   // totals, so a POI with a sheet error asks too and names it first.
-  // The numbers are the POI's own (spec, v0.40): in a U-turn city
-  // Intersection, No straight, No left and No right allow U-turn at the
-  // POI's number, so U-turn passes past it are too many, "With
-  // Intersection, a POI needs 3 U-turn passes. This POI has 5: 2 too
-  // many.", while on Straight only, Not drivable and Other team, and on
-  // every type in a city without U-turns, U-turn passes count as a
+  // The numbers are the POI's own (spec, v0.40). On a type that counts by
+  // its total (byTotal: Free, and in a U-turn city Intersection, No
+  // straight, No left and No right since v0.46) the maneuvers it allows
+  // are counted together, so the passes past 70 are too many, "With No
+  // straight, a POI takes 70 passes. This POI has 75: 5 too many.", and
+  // the switch takes this tablet's newest passes of any of them, as many
+  // as are past 70 (item 64, v0.37 on Free); a pass over a guide number
+  // is not too many. On Straight only, Not drivable and Other team, and
+  // on every type in a city without U-turns, U-turn passes count as a
   // maneuver the type does not allow: "With Straight only, a POI has no
-  // Left or Right or U-turn passes. This POI has 3." On a change to Free
-  // the passes past 70 are too many: "With Free, a POI takes 70 passes.
-  // This POI has 73: 3 too many.", and the switch takes this tablet's
-  // newest passes of any maneuver, as many as are past 70 (item 64,
-  // v0.37). Other team is offered only on a POI with no passes (item 60),
-  // so it never asks; it is counted like Not drivable all the same.
+  // Left or Right or U-turn passes. This POI has 3." Other team is
+  // offered only on a POI with no passes (item 60), so it never asks; it
+  // is counted like Not drivable all the same.
   function consequences(rid, n, t) {
     var T = spec(t, rid, n), b = base(rid, n), I = ix();
     var sheet = countsOf(b), wait = zeros(), mine = { L: [], St: [], R: [], U: [] };
@@ -5903,14 +5970,6 @@
       if (counts(rid, n).err) lines.push('The sheet has an error at this POI.');
       lines.push('With ' + T.label + ', no passes count. This POI has ' + fmt(fix) + '.');
       MANS.forEach(function (m) { del = del.concat(mine[m]); });
-    } else if (T.free) {
-      var have = 0, all = [];
-      MANS.forEach(function (m) { have += sheet[AT[m]] + wait[AT[m]]; all = all.concat(mine[m]); });
-      fix = have - T.target;
-      if (fix <= 0) return null;
-      lines.push('With Free, a POI takes ' + fmt(T.target) + ' passes. This POI has ' + fmt(have) + ': ' + fmt(fix) + ' too many.');
-      all.sort(function (x, y) { return y.seq - x.seq; });   // newest first, of any maneuver
-      del = all.slice(0, fix);
     } else {
       var off = MANS.filter(function (m) { return !T.split[m] && sheet[AT[m]] + wait[AT[m]] > 0; });
       if (off.length) {
@@ -5919,7 +5978,19 @@
         fix += offN;
         lines.push('With ' + T.label + ', a POI has no ' + off.map(function (m) { return MAN_NAME[m]; }).join(' or ') + ' passes. This POI has ' + fmt(offN) + '.');
       }
-      MANS.forEach(function (m) {
+      if (T.byTotal) {
+        // the maneuvers the type allows together against the target (Free;
+        // the four types of a U-turn city since v0.46): the switch takes
+        // this tablet's newest passes of any of them, as many as are past it
+        var have = 0, all = [];
+        MANS.forEach(function (m) { if (!T.split[m]) return; have += sheet[AT[m]] + wait[AT[m]]; all = all.concat(mine[m]); });
+        var past = have - T.target;
+        if (past > 0) {
+          lines.push('With ' + T.label + ', a POI takes ' + fmt(T.target) + ' passes. This POI has ' + fmt(have) + ': ' + fmt(past) + ' too many.');
+          all.sort(function (x, y) { return y.seq - x.seq; });   // newest first, of any maneuver
+          fix += past; del = del.concat(all.slice(0, past));
+        }
+      } else MANS.forEach(function (m) {
         var extra = T.split[m] ? sheet[AT[m]] + wait[AT[m]] - T.split[m] : 0;
         if (extra <= 0) return;
         lines.push('With ' + T.label + ', a POI needs ' + fmt(T.split[m]) + ' ' + MAN_NAME[m] + ' passes. This POI has ' + fmt(sheet[AT[m]] + wait[AT[m]]) + ': ' + fmt(extra) + ' too many.');
@@ -7259,7 +7330,8 @@
   }
   function sample202(n) { return { t: 'free', c: n <= 20 ? 70 : 0 }; }
   // fills a route's baseline, eight counts per POI, spread by the POI's own
-  // numbers (spec), and stores the types the sheet's target does not give
+  // numbers (spec: a typed POI's split, the guide since v0.46, a Free
+  // POI's FREE_SPREAD), and stores the types the sheet's target does not give
   // (defaultType), Free among them since v0.40; the route is in its city
   function fillRoute(r, gen) {
     var bl = S.baseline[r.id] = {}, ty = S.types[r.id] = {};
