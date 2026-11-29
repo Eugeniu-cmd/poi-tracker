@@ -55,9 +55,10 @@
    v0.45 2026-11-22 — the route in use loads every 30 seconds: a new cache name for app v0.45.
    v0.46 2026-11-29 — a POI counts by its total of 70 in a U-turn city: a new cache name for app v0.46.
    v0.47 2026-11-29 — Statistics, the route's progress and maneuver mix on one screen: a new cache name for app v0.47.
+   v0.48 2026-11-29 — gold numbers readable in light mode, the Statistics screen's "In progress" number and the shares over target in a deep gold: a new cache name for app v0.48.
 */
 'use strict';
-var CACHE = 'poi-app-v0.47';   // a new name per version; the old caches are deleted
+var CACHE = 'poi-app-v0.48';   // a new name per version; the old caches are deleted
 var FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-512.png'];
 var WAIT = 3000;              // ms the network has before the cached page is shown
 
