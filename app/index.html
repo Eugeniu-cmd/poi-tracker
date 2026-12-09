@@ -17,17 +17,19 @@
   - Manrope 600, 700 and 800, latin, inlined below as WOFF2 (SIL Open
     Font License 1.1, from the @fontsource/manrope package), so no font
     is fetched from the web
-  The behaviour follows docs/screens.md v0.89 and docs/data-model.md
-  v0.44, and much of it is the code of the working prototype v19.7; the
+  The behaviour follows docs/screens.md v0.90 and docs/data-model.md
+  v0.45, and much of it is the code of the working prototype v19.7; the
   compass is the code of prototype v19.8 plus the agreement rule of
   v0.25, the focus rules of v0.32 and the confirmed GPS of v0.34. The
-  look follows v0.89 through main-screen v0.58, settings v0.43 and
+  look follows v0.90 through main-screen v0.58, settings v0.44 and
   statistics v0.2.
   Sending exists since v0.41, loading from the sheet since v0.42,
   sharing a city by QR code since v0.43, one tap that sends every
   refused pass again since v0.44, the route in use loads every 30
   seconds since v0.45, in a U-turn city a POI counts by its total of
-  70 since v0.46, and the Statistics screen exists since v0.47.
+  70 since v0.46, the Statistics screen exists since v0.47, and a city
+  can take 20 passes per POI, with the U-turns switch back on its page,
+  since v0.49.
 
   v0.1 2026-10-19 — chapter 6 step 2, a build that sends nothing: the
           working screen, the store on the tablet (one key written in one
@@ -1096,6 +1098,62 @@
           _tokens.css v0.31 inlined, statistics.html v0.2; main-screen.html
           v0.58, history.html v0.43 and settings.html v0.43 stay, so the
           shell stays. The APP ONLY piece stays. sw.js cache poi-app-v0.48.
+  v0.49 2026-12-08 — passes per POI and the U-turns switch (screens.md
+          v0.90 items 21, 22, 46 and 75, data-model.md v0.45 "Cities and
+          routes", "Targets per POI" and "Tablet storage", settings.html
+          v0.44 frames B, C, G, I and O; decided 2026-12-08: the client's
+          next batch takes 20 passes per POI instead of 70, with the mix
+          unchanged, so a POI of 20 is Right 8, Left 8, Straight 3,
+          U-turn 1). A city gets perPoi, 70 or 20, 70 when missing, so
+          every stored city and the sample cities keep their numbers
+          (cityPerPoi, perPoiOf). The tables at 20, TYPES_20 and
+          U_SPLIT_20 with TYPES_U20, hold every number of the 70 tables
+          scaled by 20/70 and rounded by the largest remainder, ties in
+          the client's order Right, Left, Straight, U-turn, written out
+          beside TYPES and U_SPLIT (withNumbers; withSplits takes the
+          base and the splits now); Straight only 20 with 10 per side,
+          Not drivable and Other team 0; spec() chooses the table by the
+          city's uturns and perPoi, so every reader follows without a
+          copy of 20: the card, the pill (Free's line "20 passes · no
+          limits"), the menu, the type dialog, the route summary, the
+          grid, the mini-map, the locks at 20 and Statistics. The sheet's
+          target codes, 70, 40 and 0, do not change: BY_TARGET,
+          baseTarget, defaultType and setType keep them, so the mailbox
+          and the tracker do not change. The city page: under MANEUVERS,
+          between CONNECTION and ROUTES, "U-turns" with the switch of the
+          Sound row and "Passes per POI" with a two-way choice, 70 or 20,
+          the Theme control at the row's right (maneuverRows). The switch
+          changes only while the city has no passes at all (cityHasPasses:
+          no count above 0 in a baseline of its routes, no pass of this
+          tablet that counts), one write (setUturns, which gives a city
+          turned to U-turns the mark keptFree); else its row is dimmed
+          and takes no tap, with the reason under its label, "Can’t
+          change: this city already has passes." The choice changes at
+          any time, since the drivers may have driven a city at 70 before
+          this version reached their tablet: at once on a city with no
+          passes, and on a city with passes after the dialog of item 63,
+          "Change <city> to 20 passes per POI?", "Every POI of <city>
+          will count to 20. POIs with more than 20 passes will show the
+          extra passes to fix." (to 70 without the second sentence),
+          Cancel and Change, one write (setPerPoi, perPoiWords); nothing
+          goes to the sheet. The sample cities show both rows dimmed, the
+          reason "The sample city can’t change this." once, under
+          "U-turns" (item 42). "Add city" shows the rows live, U-turns on
+          and 70 by default, on the form, and saves them with the city
+          (checkCity, cityRecord). The QR code carries p: 20 only at 20,
+          after u, so a 70 city's code is byte for byte as before
+          (shareText); parseShare reads it, 70 without it; Add takes it
+          (addShared) and Update sets it when it differs, its question
+          adding the page's words (updateShared, gotShare; uturns stays
+          as stored, as before). No event, no target and no migration.
+          The canon:
+          settings.html v0.44, its Settings rules copied byte for byte,
+          two of them new, .srow.off .switch, .srow.off .tseg and the
+          switch's off state, which leaves the APP ONLY piece for the
+          canon, as does the muted and red dot of a city page's
+          Connection row, which frame O draws now; the shell stays
+          main-screen v0.58 and _tokens.css v0.31 stays. The rest of the
+          APP ONLY piece stays. sw.js cache poi-app-v0.49.
 -->
 <html lang="en">
 <head>
@@ -2692,6 +2750,22 @@
   .srow.add .ol b { font-size: var(--t-body); }
   .srow.danger .ol b { color: var(--err); }
   .srow.off .ol b { opacity: var(--o-off); }
+  /* a dimmed row's switch and choice fade with the row's label, the line
+     under the rows staying legible ("U-turns" and "Passes per POI", items
+     21, 26, 27; v0.44) */
+  .srow.off .switch, .srow.off .tseg { opacity: var(--o-off); }
+  /* a switch that is off, the knob at the left on a faded track: the
+     "U-turns" switch of a city before sprint 83 (item 21, frame B, v0.44);
+     the app's type change dialog shares it (item 63), where it was an
+     app-only rule until v0.44 */
+  .switch[aria-checked="false"] { background: var(--ink-3); }
+  .switch[aria-checked="false"]::after { right: auto; left: var(--s-1); }
+  /* the "Connection" row of a city's page (item 21): its dot takes the
+     state's colour, as the sync control's does, muted while no link is
+     saved or tested (frame O, v0.44) and red after a refusal; an app-only
+     rule until v0.44, while the frames drew the connected state only */
+  .srow .iw.bad .dot { background: var(--err); }
+  .srow .iw.off .dot { background: var(--ink-3); }
   .srow .go { width: 1em; height: 1em; flex: none; font-size: var(--t-label); color: var(--ink-2); }
   .srow .plus { width: var(--s-5); height: var(--s-5); flex: none; color: var(--ink); }
   .inuse { flex: none; display: inline-flex; align-items: center; gap: var(--s-1);
@@ -3002,15 +3076,6 @@
      (item 31); its word stays flush right, where the label's is */
   .fbox .fshow { flex: none; align-self: stretch; display: inline-flex; align-items: center; justify-content: flex-end;
                  min-width: var(--tap-min); font-size: var(--t-small); font-weight: var(--w-heavy); color: var(--ink-2); }
-  /* the "Connection" row of a city's page (item 21, v0.31): its dot takes
-     the state's colour, as the sync control's does; the reference draws
-     the connected state only (frames B and C) */
-  .srow .iw.bad .dot { background: var(--err); }
-  .srow .iw.off .dot { background: var(--ink-3); }
-  /* item 63: the switch of the type change dialog when it is off, the knob
-     at the left on a faded track (the references draw the switch on only) */
-  .switch[aria-checked="false"] { background: var(--ink-3); }
-  .switch[aria-checked="false"]::after { right: auto; left: var(--s-1); }
   /* the test link ?shadow=1 (2026-11-06, app v0.35, temporary): the root
      element takes the class shadow-was and the old resting shadows
      return everywhere, --shadow-was of _tokens.css v0.27, for a
@@ -3093,7 +3158,7 @@
   'use strict';
 
   // ================= constants (screens.md items 39, 46, 60; data-model.md) =================
-  var APP_VERSION = 'v0.48';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
+  var APP_VERSION = 'v0.49';         // item 72: shown on the "This tablet" title line; the header's latest entry and sw.js's cache name agree with it, a test checks
   var KEY = 'poi-app:store';         // the whole store, one key, one setItem per change
   var HEADING_KEY = 'poi-app:heading';   // the compass's last course, { deg, at }, written every 2 s (data-model.md "Tablet storage")
   var DRIFT_KEY = 'poi-app:drift';       // the gyroscope's last good drift, { b: [x, y, z], at }, written when a drift is measured
@@ -3153,20 +3218,59 @@
     any:  { nost: { L: 33, St: 0, R: 33, U: 4 }, nol: { L: 0, St: 17, R: 47, U: 6 }, nor: { L: 47, St: 17, R: 0, U: 6 } }
   };
   // the eight types' records in a U-turn city, per parity of the POI
-  // number: copies of TYPES with the splits of U_SPLIT, whose types count
-  // by their total with the split as their guide (v0.46), and Free's guide
-  function withSplits(parity) {
+  // number: copies of base (TYPES, or TYPES_20 in a city at 20) with the
+  // splits of usplit, whose types count by their total with the split as
+  // their guide (v0.46), and Free's guide
+  function withSplits(parity, base, usplit) {
     var out = {};
-    Object.keys(TYPES).forEach(function (t) {
-      var T = {}, k, u = U_SPLIT[parity][t] || U_SPLIT.any[t];
-      for (k in TYPES[t]) T[k] = TYPES[t][k];
+    Object.keys(base).forEach(function (t) {
+      var T = {}, k, u = usplit[parity][t] || usplit.any[t];
+      for (k in base[t]) T[k] = base[t][k];
       if (u) { T.split = u; T.guide = u; T.byTotal = true; }
-      if (t === 'free') T.guide = U_SPLIT[parity].int;
+      if (t === 'free') T.guide = usplit[parity].int;
       out[t] = T;
     });
     return out;
   }
-  var TYPES_U = { odd: withSplits('odd'), even: withSplits('even') };
+  var TYPES_U = { odd: withSplits('odd', TYPES, U_SPLIT), even: withSplits('even', TYPES, U_SPLIT) };
+  // Passes per POI (v0.49, item 21, data-model.md "Targets per POI";
+  // decided 2026-12-08: the client's next batch takes 20 passes per POI
+  // instead of 70). A city at 20 (perPoi, perPoiOf) takes the tables
+  // below instead of TYPES and U_SPLIT, through spec(): every number of
+  // the 70 tables scaled by 20/70 and rounded by the largest remainder so
+  // each split totals its target, ties in the client's order Right, Left,
+  // Straight, U-turn; written out here, computed once and never at a read
+  // (a test recomputes them). Straight only takes the whole POI, 20, and
+  // 10 from each side, as 40 and 20 at 70; Not drivable and Other team
+  // stay 0. The sheet's target cell keeps its codes, 70, 40 and 0
+  // (BY_TARGET, baseTarget, setType), so the mailbox and the tracker do
+  // not change; a city at 70, the sample cities among them, keeps TYPES.
+  // withNumbers copies the records of base and puts the numbers given on
+  // them, so the labels and captions are held once
+  function withNumbers(base, nums) {
+    var out = {};
+    Object.keys(base).forEach(function (t) {
+      var T = {}, k, u = nums[t] || {};
+      for (k in base[t]) T[k] = base[t][k];
+      for (k in u) T[k] = u[k];
+      out[t] = T;
+    });
+    return out;
+  }
+  var TYPES_20 = withNumbers(TYPES, {
+    free: { target: 20, split: { L: 20, St: 20, R: 20, U: 20 }, line: '20 passes · no limits', guide: { L: 8, St: 3, R: 8, U: 1 } },
+    int:  { target: 20, split: { L: 8, St: 4, R: 8 } },
+    nost: { target: 20, split: { L: 10, St: 0, R: 10 } },
+    nol:  { target: 20, split: { L: 0, St: 4, R: 16 } },
+    nor:  { target: 20, split: { L: 16, St: 4, R: 0 } },
+    str:  { target: 20, split: { L: 0, St: 20, R: 0 }, side: 10 }
+  });
+  var U_SPLIT_20 = {
+    odd:  { int: { L: 8, St: 3, R: 8, U: 1 } },
+    even: { int: { L: 8, St: 3, R: 8, U: 1 } },
+    any:  { nost: { L: 9, St: 0, R: 10, U: 1 }, nol: { L: 0, St: 5, R: 13, U: 2 }, nor: { L: 13, St: 5, R: 0, U: 2 } }
+  };
+  var TYPES_U20 = { odd: withSplits('odd', TYPES_20, U_SPLIT_20), even: withSplits('even', TYPES_20, U_SPLIT_20) };
   // item 60: the menu's order, the six types then Other team; in a U-turn
   // city Free last (decided 2026-11-09)
   var TYPE_ORDER = ['int', 'nost', 'nol', 'nor', 'str', 'nd', 'team'];
@@ -3427,6 +3531,11 @@
   }
   // the maneuvers a route's city drives: four in a U-turn city, else three
   function mansOf(rid) { return uturnsOf(rid) ? MANS : MANS_THREE; }
+  // a city's passes per POI (data-model.md "Cities and routes", v0.49): 20
+  // when its perPoi is 20, else 70, as on every city stored before the
+  // field existed, the sample cities among them; and a route's city's
+  function cityPerPoi(c) { return c && c.perPoi === 20 ? 20 : 70; }
+  function perPoiOf(rid) { return cityPerPoi(cityOfRoute(rid)); }
   // the type a sheet target reads as, in every city (data-model.md "Targets
   // per POI"; since v0.40 a target of 70 reads as Intersection in a U-turn
   // city too, no longer as Free, decided 2026-11-09): 70 Intersection, 40
@@ -3444,10 +3553,13 @@
   // "Targets per POI", v0.40): the type's record with its split and, on
   // Free, its guide for that POI. In a U-turn city they are TYPES_U's by
   // the parity of the POI number; elsewhere TYPES itself, today's values.
+  // In a city at 20 passes per POI (v0.49) the tables at 20 stand in,
+  // TYPES_20 and TYPES_U20, so every reader follows without a copy of 20.
   // Every reader of a type's numbers goes through here or typeAt().
   function spec(t, rid, n) {
-    if (!uturnsOf(rid)) return TYPES[t];
-    return TYPES_U[n % 2 ? 'odd' : 'even'][t];
+    var at20 = perPoiOf(rid) === 20;
+    if (!uturnsOf(rid)) return (at20 ? TYPES_20 : TYPES)[t];
+    return (at20 ? TYPES_U20 : TYPES_U)[n % 2 ? 'odd' : 'even'][t];
   }
   // the POI's own type with its numbers
   function typeAt(rid, n) { return spec(typeOf(rid, n), rid, n); }
@@ -3757,7 +3869,7 @@
     removeLayer('spage');
     pushPage({ page: 'city', cityId: id });
   }
-  function openAddCity() { removeLayer('spage'); pushPage({ page: 'addcity', form: { name: '' }, touched: {} }); }
+  function openAddCity() { removeLayer('spage'); pushPage({ page: 'addcity', form: { name: '', uturns: true, perPoi: 70 }, touched: {} }); }   // the form's U-turns on and 70 by default (item 75, v0.49)
   function openAddRoute(cid) { if (cityById(cid)) pushPage({ page: 'addroute', cityId: cid, form: { code: '', count: '' }, touched: {} }); }
   function openRoutePage(rid) {
     var r = routeById(rid), c = cityOfRoute(rid);
@@ -4235,6 +4347,42 @@
     var r = routeOf(c), cur = city();
     return 'The app switches to ' + c.name + (r ? ' and opens route ' + r.code : '') + '.' + (cur ? ' Nothing from ' + cur.name + ' is lost.' : '');
   }
+  // whether a city has any pass at all (item 21, v0.49): a count above 0
+  // in a baseline of one of its routes, or a pass of this tablet that
+  // counts (counting: waiting or delivered with no removal; a pass deleted
+  // again does not count, as for Other team). While it has none its
+  // "U-turns" switch can change, and its passes per POI change at once;
+  // with passes the switch is dimmed and the passes per POI ask first
+  function cityHasPasses(c) {
+    var I = ix(), ids = {}, i, j, n, k;
+    for (i = 0; i < c.routes.length; i++) {
+      ids[c.routes[i].id] = true;
+      var b = S.baseline[c.routes[i].id] || {};
+      for (n in b) { k = countsOf(b[n]); for (j = 0; j < 8; j++) if (k[j] > 0) return true; }
+    }
+    return S.events.some(function (e) { return ids[e.routeId] && counting(e, I); });
+  }
+  // the MANEUVERS group of a city's page and of "Add city" (item 21,
+  // settings.html frames B, C, G, I and O; v0.49): the row "U-turns" with
+  // the switch of the Sound row, and the row "Passes per POI" with a
+  // two-way choice, 70 or 20, drawn as the Theme choice (item 17). The
+  // switch changes only while the city has no passes at all
+  // (cityHasPasses); else its row is dimmed, takes no tap and carries the
+  // reason under its label, uWhy (items 26, 27). The choice stays live on
+  // a city with passes, where a tap asks first (setPerPoi). On a sample
+  // city both rows are dimmed (both), the reason once, under "U-turns"
+  // (item 42). On "Add city" the rows set the form (key 'form'), U-turns
+  // on and 70 by default (item 75)
+  function maneuverRows(key, uturns, perPoi, uWhy, both) {
+    var dis = ' aria-disabled="true"';
+    return '<div class="sgh">MANEUVERS</div><div class="sgroup">' +
+      '<div class="srow' + (uWhy ? ' off' : '') + '" data-uturns="' + esc(key) + '"><span class="ol"><b>U-turns</b>' + (uWhy ? '<small>' + esc(uWhy) + '</small>' : '') + '</span>' +
+      '<span class="switch" role="switch" aria-checked="' + (uturns ? 'true' : 'false') + '"' + (uWhy ? dis : '') + ' aria-label="U-turns"></span></div>' +
+      '<div class="srow' + (both ? ' off' : '') + '"><span class="ol"><b>Passes per POI</b></span><div class="tseg" role="radiogroup" aria-label="Passes per POI">' +
+      [70, 20].map(function (v) {
+        return '<button class="tsg' + (perPoi === v ? ' on' : '') + '" type="button" data-perpoi="' + v + '" data-for="' + esc(key) + '"' + (both ? dis : '') + '>' + v + '</button>';
+      }).join('') + '</div></div></div>';
+  }
   // a city's page (item 21, frames B and C)
   function cityPageHtml(c) {
     var inUse = c.id === S.device.cityId;
@@ -4262,6 +4410,7 @@
         : '<button class="usebtn" type="button" data-act="use-city" data-cid="' + esc(c.id) + '">Use this city</button>') + '</div>' +
       (inUse ? '' : '<p class="shint">' + esc(useLine(c)) + '</p>') +
       '<div class="sgh">CONNECTION</div><div class="sgroup">' + conn + share + '</div>' +
+      maneuverRows(c.id, !!c.uturns, cityPerPoi(c), c.sample ? 'The sample city can’t change this.' : cityHasPasses(c) ? 'Can’t change: this city already has passes.' : null, !!c.sample) +
       '<div class="sgh">ROUTES</div><div class="sgroup">' + rows +
       '<button class="srow add" type="button" data-act="add-route" data-cid="' + esc(c.id) + '">' + icon('i-plus', 'plus') + '<span class="ol"><b>Add route</b></span></button></div>' +
       '<div class="sgap"></div><div class="sgroup">' + (inUse
@@ -4286,11 +4435,13 @@
   function saveBtn(ok, label) {
     return '<div class="sacts"><button class="dbtn primary' + (ok ? '' : ' off') + '" type="button" data-act="form-save"' + (ok ? '' : ' aria-disabled="true"') + '>' + label + '</button></div>';
   }
-  // "Add city" (item 75, frame G)
+  // "Add city" (item 75, frame G): the name, then the MANEUVERS rows of
+  // the city page (maneuverRows, v0.49), live, set on the form
   function addCityHtml(p) {
     var v = checkCity(p);
     return '<button class="back toroot" type="button" data-act="sback">' + CHEV_LEFT + 'Settings</button><div class="dh"><h3>New city</h3></div>' +
       '<div class="sgh">CITY</div><div class="sgroup">' + fieldHtml('name', 'City name', 'f-name', p.form.name, { err: p.touched.name ? v.errs.name : null, ph: 'e.g. Salzburg', caps: 'words' }) + '</div>' +
+      maneuverRows('form', v.uturns, v.perPoi, null, false) +
       '<p class="shint">Next, connect it to its sheet on the city’s page.</p>' + saveBtn(v.ok, 'Save');
   }
   // the two fields of a route (item 22, frames E and F) and their hint
@@ -4958,6 +5109,50 @@
     change(function () { S.device.sound = !!on; }, 'change');
     render();
   }
+  // the "U-turns" switch of a city (item 21, data-model.md "Cities and
+  // routes"; v0.49): one write; refused, with nothing changed, while the
+  // city has passes (cityHasPasses) and on a sample city. A city turned
+  // to U-turns has no passes, so no POI needs re-reading, and it takes
+  // the mark keptFree, since the one-time keep-Free would find nothing to
+  // keep on it (keepFree)
+  function setUturns(cid, on) {
+    var c = cityById(cid);
+    if (!c || c.sample || !!c.uturns === !!on || cityHasPasses(c)) return;
+    change(function () { c.uturns = !!on; if (on) c.keptFree = true; }, 'change');
+    render();
+  }
+  // the passes per POI of a city (item 21; v0.49): 70 or 20, one write,
+  // never on a sample city. It can change at any time, since the drivers
+  // may have driven a city at 70 before this version reached their
+  // tablet: with no passes at once, with passes after the dialog of item
+  // 63, whose words name the change (perPoiWords), Cancel and Change.
+  // Nothing goes to the sheet: the choice lives on the tablet and in the
+  // QR code; a city without the field reads as 70 (cityPerPoi)
+  function perPoiWords(c, v) {
+    return 'Every POI of ' + c.name + ' will count to ' + v + '.' + (v === 20 ? ' POIs with more than 20 passes will show the extra passes to fix.' : '');
+  }
+  function setPerPoi(cid, v) {
+    var c = cityById(cid);
+    v = v === 20 ? 20 : 70;
+    if (!c || c.sample || cityPerPoi(c) === v) return;
+    function go() { change(function () { c.perPoi = v; }, 'change'); render(); }
+    if (!cityHasPasses(c)) { go(); return; }
+    openDialog({ title: 'Change ' + c.name + ' to ' + v + ' passes per POI?', body: perPoiWords(c, v), ok: 'Change', okCls: 'primary', run: go });
+    render();
+  }
+  // a tap on the rows of maneuverRows: on "Add city" (key 'form') the form
+  // changes and nothing is stored until Save; else the city's own setting
+  function flipUturns(key) {
+    var p = spage();
+    if (key === 'form') { if (p && p.page === 'addcity') { p.form.uturns = p.form.uturns === false; render(); } return; }
+    var c = cityById(key);
+    if (c) setUturns(c.id, !c.uturns);
+  }
+  function choosePerPoi(key, v) {
+    var p = spage();
+    if (key === 'form') { if (p && p.page === 'addcity') { p.form.perPoi = v === 20 ? 20 : 70; render(); } return; }
+    setPerPoi(key, v);
+  }
   // item 18: "Delete all data on this tablet" asks first with the dialog
   // of item 63 (settings.html frame H). The number is the waiting pass
   // events of every city; removals and type changes are not passes.
@@ -5000,7 +5195,8 @@
     var name = p.form.name.trim(), err = null;
     if (!name) err = 'Write the city’s name first.';
     else S.cities.forEach(function (c) { if (!err && c.name.trim().toLowerCase() === name.toLowerCase()) err = 'You already have a city called ' + c.name + '.'; });
-    return { errs: { name: err }, ok: !err, name: name };
+    // the form's two options (v0.49): U-turns on unless turned off, 70 unless 20 was chosen
+    return { errs: { name: err }, ok: !err, name: name, uturns: p.form.uturns !== false, perPoi: p.form.perPoi === 20 ? 20 : 70 };
   }
   // The checks of the Connection page (item 25, v0.31): the link, trimmed,
   // must be there and start with the address Apps Script gives
@@ -5121,16 +5317,18 @@
   // a city stored before keeps its value. Its new POIs start as
   // Intersection (v0.40), so it carries the mark keptFree from the start
   // and the one-time keep-Free never runs on it (keepFree). The record is
-  // cityRecord, which a scanned QR code builds too (v0.43)
-  function cityRecord(name) {
+  // cityRecord, which a scanned QR code builds too (v0.43). Since v0.49
+  // "Add city" sets U-turns and the passes per POI (item 21): the form's
+  // choices, U-turns on and 70 unless changed, and a scanned code's
+  function cityRecord(name, uturns, perPoi) {
     return { id: uuid(), name: name, sample: false, mailboxUrl: null, token: null, routes: [], lastRoute: null,
-             testedAt: null, testResult: null, sentAt: null, keyRejected: false, uturns: true, keptFree: true };
+             testedAt: null, testResult: null, sentAt: null, keyRejected: false, uturns: uturns !== false, keptFree: true, perPoi: perPoi === 20 ? 20 : 70 };
   }
   // the record of a new route (item 22): not checked, never loaded; "Add
   // route" and a scanned QR code (v0.43) build the same
   function routeRecord(code, n) { return { id: uuid(), code: code, poiCount: n, checked: false, loadedAt: null, lastPoi: null }; }
   function saveCity(v) {
-    var c = cityRecord(v.name);
+    var c = cityRecord(v.name, v.uturns, v.perPoi);
     var first = S.cities.length === 0;
     if (change(function () { S.cities.push(c); if (first) S.device.cityId = c.id; }, 'change')) { popPage(); pushPage({ page: 'city', cityId: c.id }); }
     render();
@@ -5603,12 +5801,17 @@
   // sheet connection in one go, so nobody types a link or a password ----
   // The text of a city's code: POITRACKER1: and the compact JSON of its
   // name, uturns, link, password and routes as [code, number of POIs],
-  // nothing else: no passes, no types, no tablet data
+  // nothing else: no passes, no types, no tablet data. Since v0.49 the
+  // passes per POI too, the key p, only when they are 20, so the code of a
+  // city at 70 is byte for byte as before
   var QR_PREFIX = 'POITRACKER1:';
   var SHARE_TIMEOUT = 120000;   // ms the QR screen stays before it closes on its own
   var shareTimer = null;
   function shareText(c) {
-    return QR_PREFIX + JSON.stringify({ n: c.name, u: !!c.uturns, m: c.mailboxUrl, k: c.token, r: c.routes.map(function (r) { return [r.code, r.poiCount]; }) });
+    var o = { n: c.name, u: !!c.uturns };
+    if (cityPerPoi(c) === 20) o.p = 20;
+    o.m = c.mailboxUrl; o.k = c.token; o.r = c.routes.map(function (r) { return [r.code, r.poiCount]; });
+    return QR_PREFIX + JSON.stringify(o);
   }
   // whether a city can be shared: a link and a password, not the sample
   function canShare(c) { return !!(c && !c.sample && c.mailboxUrl && c.token); }
@@ -5984,7 +6187,7 @@
       seen[code.toLowerCase()] = true;
       routes.push({ code: code, n: n });
     });
-    return { name: name, uturns: o.u === true, url: url, token: token, routes: routes };
+    return { name: name, uturns: o.u === true, perPoi: o.p === 20 ? 20 : 70, url: url, token: token, routes: routes };   // a code without p means 70 (v0.49)
   }
   // a good code: the camera stops at once and the question opens (frames
   // M and N): a new city, or the city of that name already on the tablet,
@@ -6004,21 +6207,22 @@
     } else {
       var missing = sh.routes.filter(function (q) { return !have.routes.some(function (r) { return r.code.toLowerCase() === q.code.toLowerCase(); }); }).length;
       openDialog({ title: have.name + ' is already on this tablet',
-        body: 'Update its sheet connection and add the routes it lacks? ' + (missing ? plural(missing, 'route', 'routes') + ' will be added. ' : '') + 'Routes, passes and POI types already on this tablet won’t change.',
+        body: 'Update its sheet connection and add the routes it lacks? ' + (missing ? plural(missing, 'route', 'routes') + ' will be added. ' : '') + 'Routes, passes and POI types already on this tablet won’t change.' +
+          (cityPerPoi(have) !== sh.perPoi ? ' ' + perPoiWords(have, sh.perPoi) : ''),   // v0.49: the code's passes per POI, when they differ, in the page's words
         ok: 'Update', okCls: 'primary', run: function () { updateShared(have.id, sh); } });
     }
     render();
   }
   // "Add": the city as "Add city" makes it (cityRecord), with the code's
-  // uturns and, as the Connection page's save keeps them with no test, the
-  // link and the password, "Not tested yet"; its routes as "Add route"
-  // makes them (routeRecord), the first the city's lastRoute; the city in
-  // use; one write. Then Settings closes to the main screen and every
-  // route loads from the sheet, in turn (loadRoute), checked by its first
-  // good load, as a route is right after "Add route"
+  // uturns and passes per POI (v0.49) and, as the Connection page's save
+  // keeps them with no test, the link and the password, "Not tested yet";
+  // its routes as "Add route" makes them (routeRecord), the first the
+  // city's lastRoute; the city in use; one write. Then Settings closes to
+  // the main screen and every route loads from the sheet, in turn
+  // (loadRoute), checked by its first good load, as a route is right after
+  // "Add route"
   function addShared(sh) {
-    var c = cityRecord(sh.name);
-    c.uturns = sh.uturns;
+    var c = cityRecord(sh.name, sh.uturns, sh.perPoi);
     c.mailboxUrl = sh.url; c.token = sh.token;
     sh.routes.forEach(function (q) { var r = routeRecord(q.code, q.n); c.routes.push(r); if (!c.lastRoute) c.lastRoute = r.id; });
     if (!change(function () { S.cities.push(c); S.device.cityId = c.id; }, 'change')) return;
@@ -6032,11 +6236,14 @@
   // no route, pass or type leaves, and the city in use and Settings stay
   // as they are (the prompt gives that switch to Add alone). What waits
   // is sent at once, as after any saved connection, and the new routes
-  // load
+  // load. Since v0.49 it sets the passes per POI from the code too (the
+  // question names the change, gotShare), as the city page lets them
+  // change at any time; uturns stays as stored, as before
   function updateShared(id, sh) {
     var c = cityById(id);
     if (!c || c.sample) return;
     var same = c.mailboxUrl === sh.url && c.token === sh.token, added = [];
+    var perPoi = cityPerPoi(c) !== sh.perPoi ? sh.perPoi : null;
     sh.routes.forEach(function (q) {
       if (c.routes.some(function (r) { return r.code.toLowerCase() === q.code.toLowerCase(); })) return;
       added.push(routeRecord(q.code, q.n));
@@ -6045,6 +6252,7 @@
       c.mailboxUrl = sh.url; c.token = sh.token;
       if (!same) { c.testedAt = null; c.testResult = null; }
       c.keyRejected = false;
+      if (perPoi) c.perPoi = perPoi;
       added.forEach(function (r) { c.routes.push(r); if (!c.lastRoute) c.lastRoute = r.id; });
     }, 'change');
     if (!ok) return;
@@ -6428,9 +6636,14 @@
     if (row && !blocked) { if (dl && dl.d.sw) { dl.d.sw.on = !dl.d.sw.on; render(); } return; }
     // item 65: a tap on the Sound row of Settings flips its switch
     if (e.target.closest('.srow[data-sound]') && !blocked) { setSound(!S.device.sound); return; }
+    // item 21 (v0.49): a tap on a "U-turns" row flips the city's switch, or the form's on "Add city", unless the row is dimmed
+    var ur = e.target.closest('.srow[data-uturns]');
+    if (ur && !blocked) { if (!ur.classList.contains('off')) flipUturns(ur.getAttribute('data-uturns')); return; }
     var t = e.target.closest('button');
     if (!t || !app.contains(t) || blocked) return;
     var a = t.getAttribute('data-act');
+    // item 21 (v0.49): "Passes per POI", 70 or 20, unless the row is dimmed
+    if (t.hasAttribute('data-perpoi')) { if (!t.hasAttribute('aria-disabled')) choosePerPoi(t.getAttribute('data-for'), +t.getAttribute('data-perpoi')); return; }
     if (t.hasAttribute('data-man')) { tapMan(t.getAttribute('data-man')); return; }
     if (t.hasAttribute('data-side')) { var seq = S.seq; record(t.getAttribute('data-side')); if (S.seq !== seq) timeTap(e.timeStamp); return; }
     if (t.hasAttribute('data-poi')) { selectPoi(+t.getAttribute('data-poi'), !!find('grid')); return; }
